@@ -360,7 +360,7 @@ class EverShopClient:
     def find_product_by_sku(self, sku: str) -> dict[str, Any] | None:
         """Busca un producto remoto por SKU exacto mediante GraphQL."""
         data = self.graphql(
-            'query($sku:ID!){products(filters:[{key:"sku",operation:eq,value:$sku}])'
+            'query($sku:ID!){products(filters:[{key:"sku",operation:in,value:$sku}])'
             "{items{productId uuid sku name urlKey status price{regular{value}} inventory{qty}}}}",
             {"sku": sku},
         )
@@ -370,28 +370,53 @@ class EverShopClient:
     def find_attribute_by_code(self, code: str) -> dict[str, Any] | None:
         """Busca un atributo remoto por código e incluye sus opciones."""
         data = self.graphql(
-            'query($code:ID!){attributes(filters:[{key:"attribute_code",operation:eq,value:$code}])'
+            'query($code:ID!){attributes(filters:[{key:"code",operation:eq,value:$code}])'
             "{items{attributeId uuid attributeCode attributeName type options{attributeOptionId optionText}}}}",
             {"code": code},
         )
         items = (data.get("attributes") or {}).get("items") or []
         return items[0] if items else None
 
+    _ORDER_FIELDS = (
+        "orderId uuid orderNumber status{code name} currency customerEmail customerFullName "
+        "placedAt{value} createdAt{value} updatedAt{value} subTotal{value} subTotalWithDiscount{value} "
+        "shippingFeeExclTax{value} shippingFeeInclTax{value} taxAmount{value} "
+        "totalTaxAmount{value} discountAmount{value} grandTotal{value} "
+        "paymentStatus{code name} shipmentStatus{code name} paymentMethodName "
+        "shippingMethodName items{productSku productName qty productPrice{value} "
+        "finalPrice{value} taxAmount{value} discountAmount{value} lineTotal{value} "
+        "lineTotalInclTax{value}}"
+    )
+
     def get_order(self, order_uuid: str) -> dict[str, Any] | None:
-        """Obtiene el estado vigente de un pedido por UUID."""
+        """Obtiene el estado vigente de un pedido por UUID.
+
+        En EverShop v2.4.0 la consulta ``order(uuid)`` devuelve ``null`` cuando
+        el contexto GraphQL administrativo no propaga la identidad del usuario.
+        Por eso, si no hay resultado, se recorre la colección administrativa por
+        páginas y se busca el UUID. La colección sí respeta el token de admin.
+        """
         data = self.graphql(
-            "query($uuid:String!){order(uuid:$uuid){orderId uuid orderNumber status{code name} "
-            "currency customerEmail customerFullName placedAt createdAt updatedAt "
-            "subTotal{value} subTotalWithDiscount{value} shippingFeeExclTax{value} "
-            "shippingFeeInclTax{value} taxAmount{value} totalTaxAmount{value} "
-            "discountAmount{value} grandTotal{value} paymentStatus{code name} "
-            "shipmentStatus{code name} paymentMethodName shippingMethodName "
-            "items{productSku productName qty productPrice{value} finalPrice{value} "
-            "taxAmount{value} discountAmount{value} lineTotal{value} lineTotalInclTax{value}}}}",
+            "query($uuid:String!){order(uuid:$uuid){" + self._ORDER_FIELDS + "}}",
             {"uuid": order_uuid},
         )
         order = data.get("order")
-        return order if isinstance(order, dict) else None
+        if isinstance(order, dict):
+            return order
+        for page in range(1, 21):
+            listing = self.graphql(
+                'query($page:ID!){orders(filters:[{key:"ob",operation:eq,value:"created_at"},'
+                '{key:"od",operation:eq,value:"DESC"},{key:"page",operation:eq,value:$page}])'
+                "{items{" + self._ORDER_FIELDS + "}}}",
+                {"page": page},
+            )
+            items = (listing.get("orders") or {}).get("items") or []
+            for item in items:
+                if str(item.get("uuid") or "") == order_uuid:
+                    return item
+            if len(items) < 20:
+                break
+        return None
 
     def list_orders(self, *, page: int = 1, limit: int = 20) -> list[dict[str, Any]]:
         """Lista pedidos recientes para reconciliación manual o periódica."""

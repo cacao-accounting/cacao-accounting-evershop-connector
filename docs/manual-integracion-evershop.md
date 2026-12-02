@@ -686,9 +686,10 @@ Para rotar:
   servicio oficial del catálogo.
 - La programación automática de reintentos y reconciliación requiere un proceso
   externo o una integración futura con el planificador de Cacao.
-- La prueba de concurrencia de inventario sigue pendiente.
-- La validación Cacao↔EverShop por HTTPS real queda pendiente; el POC local se
-  validó sobre HTTP en `127.0.0.1` y no sustituye la prueba TLS.
+- La prueba de concurrencia de inventario ya se ejecutó y confirmó riesgos
+  bloqueantes; consulte `docs/phase-0b-results.md`.
+- El flujo Cacao↔EverShop se validó por HTTPS con una CA local del POC. Falta
+  repetirlo con una CA pública y la URL definitiva de producción.
 
 ---
 
@@ -722,5 +723,6 @@ Para rotar:
 
 - `plan.md` — especificación funcional y fases.
 - `docs/phase-0-contracts-and-gaps.md` — contratos EverShop verificados y brechas.
-- `docs/phase-0b-runtime-poc.md` — prueba de concurrencia de inventario.
+- `docs/phase-0b-runtime-poc.md` — plan de prueba de concurrencia.
+- `docs/phase-0b-results.md` — resultados reproducidos del POC y decisión No-Go.
 - `README.md` — instalación resumida y alcance.

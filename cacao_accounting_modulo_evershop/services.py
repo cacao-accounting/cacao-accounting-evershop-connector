@@ -834,9 +834,13 @@ def _decimal_from(value: Any) -> Decimal:
 
 def _date_from(value: Any) -> date | None:
     """Convierte una fecha ISO de EverShop a ``date``."""
-    text = str(value or "").strip()
+    raw = value.get("value") if isinstance(value, Mapping) else value
+    text = str(raw or "").strip()
     if not text:
         return None
+    if text.isdigit():
+        timestamp = int(text)
+        return datetime.fromtimestamp(timestamp / 1000 if timestamp > 10**11 else timestamp, tz=UTC).date()
     try:
         return date.fromisoformat(text[:10])
     except ValueError:
@@ -985,9 +989,13 @@ def _new_order_map(connection: EcommerceConnection, external_id: str, order: Map
 
 def _to_datetime(value: Any) -> datetime | None:
     """Convierte una fecha ISO de EverShop a ``datetime`` con zona UTC."""
-    text = str(value or "").strip()
+    raw = value.get("value") if isinstance(value, Mapping) else value
+    text = str(raw or "").strip()
     if not text:
         return None
+    if text.isdigit():
+        timestamp = int(text)
+        return datetime.fromtimestamp(timestamp / 1000 if timestamp > 10**11 else timestamp, tz=UTC)
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError:

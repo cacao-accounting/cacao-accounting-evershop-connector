@@ -33,10 +33,11 @@ sus rutas responden 404 y el módulo no aparece en el menú.
 
 ## Advertencia de inventario
 
-EverShop v2.4.0 no garantiza prevención de sobreventa bajo concurrencia. Por
-eso la publicación de disponibilidad está deshabilitada por defecto. No debe
-habilitarse en producción hasta completar y aprobar la prueba de concurrencia
-descrita en `plan.md` y `docs/phase-0b-runtime-poc.md`.
+EverShop v2.4.0 no garantiza prevención de sobreventa bajo concurrencia. La
+prueba runtime confirmó que un PATCH absoluto puede restaurar una unidad ya
+vendida y que la cancelación con `manage_stock=false` infla el stock. Por eso la
+publicación de disponibilidad está deshabilitada por defecto. Consulte
+`docs/phase-0b-results.md` antes de habilitarla.
 
 ## Documentación
 
