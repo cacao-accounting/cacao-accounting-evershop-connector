@@ -14,11 +14,20 @@
   atómica de existencias. La orden sigue el flujo estándar del core y no se
   aprueba automáticamente.
 - Sincronización de inventario desactivada por defecto.
+- Los artículos físicos siguen disponibles en EverShop cuando la sincronización
+  de existencias está desactivada; Cacao no envía una cantidad cero que los
+  marque agotados. Esto no elimina el riesgo de sobreventa del checkout.
 
-La última prueba live de catálogo pasó contra la instancia de EverShop del POC.
-La prueba de importación de pedido requiere `EVERSHOP_LIVE_ORDER_ID`; el pedido
-del POC anterior ya no está en la base activa, por lo que no se debe interpretar
-la prueba de catálogo como verificación live de importación.
+La prueba live más reciente pasó contra EverShop v2.4.0 por HTTPS: autenticó,
+publicó un SKU único y luego lo encontró de nuevo por SKU mediante GraphQL. La
+prueba de importación de pedido requiere `EVERSHOP_LIVE_ORDER_ID`; no hay una
+orden de prueba vigente en la tienda, por lo que la publicación del catálogo no
+se debe interpretar como verificación live de importación de pedidos.
+
+La suite del plugin pasó con `56 passed, 1 skipped`; la prueba live de catálogo
+pasó por separado. El workflow `CI` en GitHub Actions ejecuta Ruff, Black y las
+pruebas unitarias para pushes a `main` y pull requests. La documentación de
+comandos y variables de entorno está en el README.
 
 ## Límite de inventario pendiente
 

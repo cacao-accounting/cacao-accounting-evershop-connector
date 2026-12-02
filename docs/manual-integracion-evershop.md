@@ -47,6 +47,9 @@ R2R o CTM. EverShop se integra exclusivamente por HTTPS usando:
 - Python 3.12 o superior.
 - Base de datos SQLite o PostgreSQL.
 - Acceso administrativo a la compañía que se integrará.
+- Una versión del core que exponga la reserva atómica O2C con
+  `create_sales_order_from_lines(..., reserve_stock=True)` (fix de
+  `cacao-accounting#2435`).
 - El core debe estar actualizado con:
   - catálogo comercial (`cacao_accounting/ecommerce_catalog.py`);
   - creación estructurada de órdenes (`create_sales_order_from_lines`);
@@ -104,8 +107,10 @@ Flujo de pedidos:
 3. El evento se persiste antes de responder.
 4. El proceso consulta el pedido vigente por GraphQL.
 5. Se validan SKU, moneda, precios y totales.
-6. Se crea **una única orden de venta en borrador** mediante O2C.
-7. El mapeo externo y la orden se confirman en la misma transacción local.
+6. Se crea **una única orden de venta en borrador** mediante O2C y se reservan
+   existencias bajo los bloqueos transaccionales de Cacao.
+7. El mapeo externo y la orden se confirman en la misma transacción local; si
+   falta stock, se revierten tanto la orden como el mapeo.
 
 ---
 
@@ -378,6 +383,11 @@ EverShop v2.4.0:
 
 Por eso no se puede prometer prevención de sobreventa con la configuración
 actual.
+
+Mientras la sincronización esté desactivada, los artículos físicos se
+publican con `manage_stock=false` y `stock_availability=true`, sin enviar una
+cantidad cero que los marque agotados. Esto no protege contra ventas
+concurrentes durante el checkout.
 
 ### 9.2 Comportamiento cuando se habilita
 

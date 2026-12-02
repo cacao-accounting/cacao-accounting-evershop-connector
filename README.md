@@ -1,5 +1,7 @@
 # Conector EverShop para Cacao Accounting
 
+[![CI](https://github.com/cacao-accounting/cacao-accounting-evershop-connector/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cacao-accounting/cacao-accounting-evershop-connector/actions/workflows/ci.yml)
+
 Plugin **Cloud-only** que conecta una tienda EverShop self-hosted con Cacao
 Accounting. Cacao sigue siendo el sistema maestro de productos, precios,
 inventario y documentos comerciales; EverShop administra la tienda, imágenes,
@@ -12,7 +14,8 @@ carrito, checkout y experiencia del comprador.
   catálogo del core.
 - Sincronización de precios y disponibilidad por bodega.
 - Recepción de webhooks firmados con HMAC-SHA256 y deduplicación por entrega.
-- Importación idempotente de pedidos como órdenes de venta mediante O2C.
+- Importación idempotente de pedidos como órdenes de venta mediante O2C, con
+  reserva atómica de existencias en Cacao.
 - Reintentos, incidencias y trazabilidad en tablas propiedad del plugin.
 
 ## Requisitos
@@ -39,9 +42,34 @@ vendida y que la cancelación con `manage_stock=false` infla el stock. Por eso l
 publicación de disponibilidad está deshabilitada por defecto. Consulte
 `docs/phase-0b-results.md` antes de habilitarla.
 
+Con la sincronización de inventario desactivada, los productos físicos se
+publican sin gestión de existencias en EverShop para que no queden agotados por
+una cantidad cero enviada por el conector. Esta opción no evita la sobreventa;
+mantenga la publicación de disponibilidad desactivada hasta validar el flujo de
+checkout concurrente de su tienda.
+
 ## Documentación
 
 Consulte el [manual de integración](docs/manual-integracion-evershop.md) para instalación, configuración, operación, seguridad y diagnóstico.
+
+## Validación y CI
+
+El workflow de GitHub Actions ejecuta Ruff, Black y la suite de pruebas en cada
+push a `main` y en cada pull request. Para ejecutar las verificaciones locales
+desde un entorno con Cacao Accounting instalado:
+
+```bash
+ruff check cacao_accounting_modulo_evershop tests
+black --check --line-length 127 --target-version py312 cacao_accounting_modulo_evershop tests
+python -m pytest -q tests
+```
+
+La prueba opcional contra una tienda real está en
+`tests/test_live_evershop.py`. Requiere `EVERSHOP_LIVE_URL`,
+`EVERSHOP_LIVE_EMAIL`, `EVERSHOP_LIVE_PASSWORD` y `EVERSHOP_LIVE_CA`; las
+credenciales se proporcionan mediante variables de entorno y no deben guardarse
+en el repositorio. La prueba publica un SKU único, consulta el producto por SKU
+y solo importa una orden si se configura `EVERSHOP_LIVE_ORDER_ID`.
 
 ## Licencia
 
