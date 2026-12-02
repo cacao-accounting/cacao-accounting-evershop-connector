@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out Cacao Accounting core
+        uses: actions/checkout@v4
+        with:
+          repository: cacao-accounting/cacao-accounting
+          ref: development
+          path: cacao-accounting
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install core, plugin and quality tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e "./cacao-accounting[cloud]"
+          pip install . pytest ruff black
+      - name: Lint
+        run: |
+          ruff check cacao_accounting_modulo_evershop tests
+          black --check --line-length 127 --target-version py312 cacao_accounting_modulo_evershop tests
+      - name: Tests
+        run: python -m pytest -q tests
