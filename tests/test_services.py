@@ -17,13 +17,12 @@ from sqlalchemy import select
 from cacao_accounting.database import Party, PriceList, SalesOrder, database
 from cacao_accounting.database import StockBin
 from cacao_accounting.ecommerce_catalog import save_catalog_group, save_item_properties
-from cacao_accounting.inventario.service import InsufficientStockError
 from cacao_accounting_modulo_evershop import services
 from cacao_accounting_modulo_evershop.crypto import decrypt_secret
 from cacao_accounting_modulo_evershop.models import (
     EcommerceAttributeMap,
     EcommerceGroupMap,
-    EcommerceOrderMap,
+    EcommerceOrderCompensation,
     EcommerceProductMap,
     EcommerceWebhookEvent,
 )
@@ -109,6 +108,14 @@ class FakeOrderClient:
     def get_order(self, _uuid: str) -> dict:
         self.calls += 1
         return self.order
+
+    def cancel_order(self, _uuid: str, _reason: str) -> dict:
+        self.order["status"] = {"code": "canceled"}
+        self.order["paymentStatus"] = {"code": "canceled"}
+        return {"data": {}}
+
+    def refund_order(self, _uuid: str, _amount: str) -> dict:
+        return {"data": {"isFullRefund": True}}
 
 
 def _connection(app, **overrides):
@@ -266,8 +273,8 @@ def test_importa_pedido_una_sola_vez_y_reutiliza_el_mapeo(app) -> None:
         assert fake.calls == 1
 
 
-def test_rechaza_importacion_si_no_alcanza_el_stock_y_no_guarda_mapeo(app) -> None:
-    """La reserva fallida revierte el pedido y su mapeo externo."""
+def test_rechaza_importacion_si_no_alcanza_el_stock_y_encola_compensacion(app) -> None:
+    """La reserva fallida revierte la venta y registra compensación recuperable."""
     connection = _connection(app)
     _map_item(app, connection, "ART01")
     fake = FakeOrderClient(_order_payload())
@@ -277,12 +284,55 @@ def test_rechaza_importacion_si_no_alcanza_el_stock_y_no_guarda_mapeo(app) -> No
             select(StockBin).filter_by(company="cacao", item_code="ART01", warehouse="BOD01")
         ).scalar_one()
         stock.actual_qty = Decimal("1")
-        with pytest.raises(InsufficientStockError) as error:
-            import_order(connection, "order-uuid-short-stock", client=fake)
-        assert error.value.code == "insufficient_stock"
+        mapping = import_order(connection, "order-uuid-short-stock", client=fake)
         assert database.session.execute(select(SalesOrder)).first() is None
-        assert database.session.execute(select(EcommerceOrderMap)).first() is None
+        assert mapping.sync_status == "rejected_stock"
+        incident = database.session.execute(select(EcommerceOrderCompensation)).scalar_one()
+        assert incident.status == "pending"
         assert stock.reserved_qty == Decimal("0")
+        result = services.process_pending_compensations(connection, client=fake)
+        assert result["completed"] == 1
+        assert incident.status == "completed"
+
+
+def test_compensacion_no_reintenta_reembolso_ambiguo(app) -> None:
+    """Un timeout en el gateway deja revisión manual para evitar doble reembolso."""
+    from cacao_accounting_modulo_evershop.client import EverShopError
+    from cacao_accounting_modulo_evershop.models import EcommerceOrderCompensation
+
+    connection = _connection(app)
+    with app.app_context():
+        connection = database.session.get(type(connection), connection.id)
+        database.session.add(
+            EcommerceOrderCompensation(
+                connection_id=connection.id,
+                external_order_id="paid-order",
+                payment_method="stripe",
+                payment_status="paid",
+                status="pending",
+                available_at=datetime.now(tz=UTC),
+            )
+        )
+        database.session.commit()
+
+        class TimedOutRefund:
+            def get_order(self, _order_id):
+                return {
+                    "status": {"code": "processing"},
+                    "paymentStatus": {"code": "paid"},
+                    "paymentMethod": "stripe",
+                    "canRefund": True,
+                    "grandTotal": {"value": 12.5},
+                }
+
+            def refund_order(self, _order_id, _amount):
+                raise EverShopError("timeout", code="http_timeout", retryable=True)
+
+        result = services.process_pending_compensations(connection, client=TimedOutRefund())
+        incident = database.session.execute(select(EcommerceOrderCompensation)).scalar_one()
+        assert result["manual_review"] == 1
+        assert incident.status == "manual_review"
+        assert incident.attempts == 1
 
 
 def test_rechaza_pedido_con_precio_fuera_de_catalogo(app) -> None:
@@ -302,7 +352,13 @@ def test_rechaza_pedido_con_precio_fuera_de_catalogo(app) -> None:
 def test_webhook_valido_se_persiste_y_deduplica(app) -> None:
     """El identificador de entrega evita procesar dos veces el mismo evento."""
     connection = _connection(app)
-    body = json.dumps({"id": "delivery-1", "topic": "order_placed", "data": {"uuid": "order-uuid-1"}}).encode()
+    body = json.dumps(
+        {
+            "id": "delivery-1",
+            "topic": "order_placed",
+            "data": {"uuid": "order-uuid-1", "customerEmail": "buyer@example.test"},
+        }
+    ).encode()
     with app.app_context():
         connection = database.session.get(type(connection), connection.id)
         secret = decrypt_secret(connection.webhook_secret_encrypted)
@@ -327,6 +383,22 @@ def test_webhook_valido_se_persiste_y_deduplica(app) -> None:
         assert duplicate_created is False
         assert event.id == duplicate.id
         assert len(events) == 1
+        assert "customerEmail" not in event.payload
+        assert "buyer@example.test" not in event.payload
+
+
+def test_webhook_rechaza_json_valido_no_objeto(app) -> None:
+    """Un JSON escalar/lista firmado no produce error interno sin controlar."""
+    connection = _connection(app)
+    body = b"[]"
+    with app.app_context():
+        connection = database.session.get(type(connection), connection.id)
+        secret = decrypt_secret(connection.webhook_secret_encrypted)
+        timestamp = int(datetime.now(tz=UTC).timestamp())
+        digest = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256).hexdigest()
+        with pytest.raises(ConnectorError) as error:
+            receive_webhook(connection, body, signature=f"t={timestamp},v1={digest}", delivery_id=None, topic=None)
+        assert error.value.code == "webhook_invalid_payload"
 
 
 def test_aislamiento_por_compania(app) -> None:
@@ -730,7 +802,7 @@ def test_procesa_eventos_omitidos_y_fallidos(app, monkeypatch) -> None:
 
 
 def test_actualiza_estado_de_pedido_mapeado(app, monkeypatch) -> None:
-    """Un evento de estado actualiza la referencia sin tocar el documento."""
+    """El estado vigente remoto prevalece sobre eventos fuera de orden."""
     connection = _connection(app)
     _map_item(app, connection, "ART01")
     with app.app_context():
@@ -762,9 +834,15 @@ def test_actualiza_estado_de_pedido_mapeado(app, monkeypatch) -> None:
         )
         database.session.add(event)
         database.session.commit()
+
+        class RemoteOrder:
+            def get_order(self, _order_id):
+                return {"status": {"code": "processing"}, "updatedAt": "2026-05-17T10:00:00Z"}
+
+        monkeypatch.setattr(services, "connection_client", lambda _connection: RemoteOrder())
         services.process_webhook_event(connection, event)
         mapping = database.session.execute(select(EcommerceOrderMap)).scalar_one()
-        assert mapping.external_status == "completed"
+        assert mapping.external_status == "processing"
         assert event.status == "processed"
 
 

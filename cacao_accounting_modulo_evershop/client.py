@@ -382,7 +382,7 @@ class EverShopClient:
         "placedAt{value} createdAt{value} updatedAt{value} subTotal{value} subTotalWithDiscount{value} "
         "shippingFeeExclTax{value} shippingFeeInclTax{value} taxAmount{value} "
         "totalTaxAmount{value} discountAmount{value} grandTotal{value} "
-        "paymentStatus{code name} shipmentStatus{code name} paymentMethodName "
+        "paymentStatus{code name} shipmentStatus{code name} paymentMethod paymentMethodName canRefund "
         "shippingMethodName items{productSku productName qty productPrice{value} "
         "finalPrice{value} taxAmount{value} discountAmount{value} lineTotal{value} "
         "lineTotalInclTax{value}}"
@@ -428,3 +428,11 @@ class EverShopClient:
         )
         items = (data.get("orders") or {}).get("items") or []
         return items[: max(1, int(limit))]
+
+    def cancel_order(self, order_uuid: str, reason: str) -> dict[str, Any]:
+        """Cancela un pedido mediante el endpoint administrativo de EverShop."""
+        return self.request("POST", f"/orders/{order_uuid}/cancel", {"reason": reason})
+
+    def refund_order(self, order_uuid: str, amount: str) -> dict[str, Any]:
+        """Solicita un reembolso administrativo por el importe indicado."""
+        return self.request("POST", f"/orders/{order_uuid}/refunds", {"amount": amount})

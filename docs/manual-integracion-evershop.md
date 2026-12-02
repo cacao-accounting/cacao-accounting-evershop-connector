@@ -429,8 +429,8 @@ Configure en la conexión:
 - **Importar pedidos**: activo.
 
 El conector **no crea ni fusiona terceros automáticamente** por nombre o correo.
-Todos los pedidos usan el cliente por defecto; los datos del comprador quedan en
-las observaciones de la orden.
+Todos los pedidos usan el cliente por defecto. El conector no copia a Cacao el
+correo, nombre ni dirección del comprador.
 
 ### 10.2 Entrada de pedidos
 
@@ -441,7 +441,10 @@ Los pedidos pueden entrar por:
 - consulta periódica o reconciliación manual (ver limitaciones).
 
 `order_created`, `order_status_updated`, `order_canceled` y `order_refunded` no
-crean documentos. Solo actualizan la referencia de estado externo.
+crean documentos. El conector consulta el estado remoto vigente para evitar que
+eventos fuera de orden regresen el mapeo a un estado anterior. Si un pedido ya
+importado se cancela o reembolsa en EverShop, queda marcado para revisión; el
+conector no altera documentos del Core.
 
 ### 10.3 Validaciones
 
@@ -464,8 +467,9 @@ incompletos**.
 ### 10.4 Resultado
 
 - Se crea **una orden de venta en borrador** (`docstatus=0`).
-- Se reserva el stock disponible de forma atómica; si no alcanza, la orden y
-  el mapeo no se guardan.
+- Se reserva el stock disponible de forma atómica. Si no alcanza, la orden se
+  revierte y el plugin conserva una incidencia durable para cancelar o
+  reembolsar el pedido remoto, o enviarlo a revisión manual.
 - No se aprueba, factura, cobra ni entrega automáticamente.
 - La aprobación, entrega, factura y cobro siguen el flujo normal de Cacao; la
   aprobación conserva la reserva y el rechazo o cancelación la libera.
@@ -524,8 +528,8 @@ veces el evento.
 El webhook se persiste antes de responder. El procesamiento comercial se hace
 fuera del request mediante:
 
-- **Pedidos → Procesar pendientes**;
-- o el proceso programado que su operación configure.
+- **Pedidos → Procesar pendientes**. No hay un worker automático: una persona
+  autorizada debe ejecutar esta acción para procesar la cola y compensaciones.
 
 Estados de evento:
 
@@ -554,13 +558,20 @@ Estados de evento:
 4. Apruebe o cancele la orden desde Cacao para conservar el flujo de O2C y
    liberar las reservas cuando corresponda.
 5. Los eventos de cancelación de EverShop solo actualizan el estado remoto;
-   requieren revisión y cancelación manual en Cacao.
+   dejan el mapeo en revisión y requieren completar el proceso correspondiente
+   en Cacao.
+6. Revise la tabla **Compensaciones e incidencias**. Los reembolsos ambiguos,
+   pagos offline y estados desconocidos requieren revisión manual en EverShop y
+   en el proveedor de pago.
 6. No espere que EverShop facture, cobre o entregue automáticamente en Cacao.
 
 ### 12.3 Reintentos
 
 - Los webhooks fallidos se reintentan hasta 5 veces.
 - Los trabajos de catálogo y pedidos se reintentan hasta 5 veces.
+- Las compensaciones por cancelación se reintentan con espera creciente. Los
+  reembolsos que terminan en timeout se detienen para revisión manual y nunca se
+  repiten automáticamente.
 - Los errores permanentes requieren corrección manual.
 - Después de corregir, vuelva a ejecutar la sincronización o el procesamiento.
 

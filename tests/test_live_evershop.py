@@ -18,10 +18,7 @@ from cacao_accounting.database import Item, ItemPrice, PriceList, StockBin, data
 from sqlalchemy import select
 
 from cacao_accounting_modulo_evershop import services
-from cacao_accounting_modulo_evershop.models import (
-    EcommerceOrderMap,
-    EcommerceProductMap,
-)
+from cacao_accounting_modulo_evershop.models import EcommerceOrderMap, EcommerceProductMap
 from cacao_accounting_modulo_evershop.services import (
     import_order,
     save_connection,
@@ -65,9 +62,29 @@ def _seed_live_item(app, sku: str) -> None:
             database.session.commit()
 
 
+def _seed_live_service_item(app, sku: str) -> None:
+    """Crea un artículo sin envío para recorrer checkout guest por COD."""
+    with app.app_context():
+        listing = database.session.execute(select(PriceList).filter_by(is_default=True)).scalar_one()
+        database.session.add(
+            Item(
+                code=sku,
+                name="Producto POC sin envío",
+                item_type="service",
+                is_stock_item=False,
+                is_sale_item=True,
+                is_purchase_item=False,
+                is_active=True,
+                default_uom="UND",
+            )
+        )
+        database.session.add(ItemPrice(item_code=sku, price_list_id=listing.id, uom="UND", price=Decimal(100)))
+        database.session.commit()
+
+
 def test_publica_catalogo_y_importa_pedido_si_se_indica(app) -> None:
     """Publica un SKU y, si se indica, importa un pedido real por HTTPS."""
-    os.environ["SSL_CERT_FILE"] = os.environ.get("EVERSHOP_LIVE_CA", "/tmp/opencode/evershop.crt")
+    os.environ["SSL_CERT_FILE"] = os.environ.get("EVERSHOP_LIVE_CA", "/tmp/cacao-evershop-poc/tls/tls.crt")
     sku = f"POC-LIVE-{uuid.uuid4().hex[:12].upper()}"
     _seed_live_item(app, sku)
     order_id = os.environ.get("EVERSHOP_LIVE_ORDER_ID")

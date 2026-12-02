@@ -39,7 +39,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import select
 
 from .client import EverShopError
-from .models import EcommerceGroupMap, EcommerceOrderMap, EcommerceProductMap
+from .models import EcommerceGroupMap, EcommerceOrderCompensation, EcommerceOrderMap, EcommerceProductMap
 from .services import (
     ConnectorError,
     get_connection,
@@ -47,6 +47,7 @@ from .services import (
     list_connections,
     process_pending_events,
     process_pending_jobs,
+    process_pending_compensations,
     save_connection,
     select_items,
     sync_catalog,
@@ -451,16 +452,25 @@ def orders(connection_id: str):
             if action == "import":
                 order_id = str(request.form.get("external_order_id") or "").strip()
                 mapping = import_order(connection, order_id)
-                flash(
-                    _("Pedido importado en la orden de venta %(order)s.") % {"order": mapping.sales_order_id},
-                    "success",
-                )
+                if mapping.sales_order_id:
+                    flash(
+                        _("Pedido importado en la orden de venta %(order)s.") % {"order": mapping.sales_order_id},
+                        "success",
+                    )
+                else:
+                    flash(_("Pedido rechazado por falta de existencias; su compensación quedó registrada."), "warning")
             elif action == "process":
                 result = process_pending_events(connection)
                 process_pending_jobs(connection)
+                compensations = process_pending_compensations(connection)
                 flash(
-                    _("Eventos procesados: %(processed)s; fallidos: %(failed)s; omitidos: %(skipped)s.") % result,
-                    "success" if not result["failed"] else "warning",
+                    _(
+                        "Webhooks: %(processed)s procesados, %(failed)s fallidos y %(skipped)s omitidos. "
+                        "Compensaciones: %(completed)s completadas, %(retry)s por reintentar y "
+                        "%(manual_review)s requieren revisión manual."
+                    )
+                    % {**result, **compensations},
+                    "success" if not result["failed"] and not compensations["manual_review"] else "warning",
                 )
         except (ConnectorError, EverShopError, CatalogError, ValueError) as exc:
             flash(str(exc), "danger")
@@ -473,7 +483,15 @@ def orders(connection_id: str):
             .limit(200)
         ).scalars()
     )
-    return render_template("evershop/orders.html", connection=connection, mappings=mappings)
+    compensations = list(
+        database.session.execute(
+            select(EcommerceOrderCompensation)
+            .filter_by(connection_id=connection.id)
+            .order_by(EcommerceOrderCompensation.created.desc())
+            .limit(200)
+        ).scalars()
+    )
+    return render_template("evershop/orders.html", connection=connection, mappings=mappings, compensations=compensations)
 
 
 @evershop.route("/connections/<connection_id>/webhook", methods=("POST",))

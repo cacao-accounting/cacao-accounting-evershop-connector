@@ -54,6 +54,28 @@
   </div>
 </div>
 
+<section class="mb-4" aria-labelledby="compensations-title">
+  <h2 class="h5" id="compensations-title">{{ _('Compensaciones e incidencias') }}</h2>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle">
+      <thead><tr><th>{{ _('Pedido externo') }}</th><th>{{ _('Pago remoto') }}</th><th>{{ _('Estado') }}</th><th>{{ _('Intentos') }}</th><th>{{ _('Detalle') }}</th></tr></thead>
+      <tbody>
+        {% for incident in compensations %}
+        <tr>
+          <td><code>{{ incident.external_order_id }}</code></td>
+          <td>{{ incident.payment_method or '—' }} · {{ incident.payment_status or '—' }}</td>
+          <td><span class="badge bg-{{ 'success' if incident.status == 'completed' else 'danger' if incident.status == 'manual_review' else 'warning text-dark' }}">{{ incident.status }}</span></td>
+          <td>{{ incident.attempts }}</td>
+          <td class="small text-danger">{{ incident.last_error or '' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-muted">{{ _('No hay compensaciones pendientes.') }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
 <div class="table-responsive">
   <table class="table table-sm align-middle">
     <thead>

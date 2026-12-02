@@ -192,6 +192,27 @@ class EcommerceOrderMap(database.Model, BaseTabla):  # type: ignore[name-defined
     last_error = database.Column(database.Text(), nullable=True)
 
 
+class EcommerceOrderCompensation(database.Model, BaseTabla):  # type: ignore[name-defined]
+    """Seguimiento durable de cancelaciones/reembolsos por rechazo local."""
+
+    __tablename__ = "evershop_order_compensation"
+    __table_args__ = (UniqueConstraint("connection_id", "external_order_id", name="uq_evershop_compensation_order"),)
+    connection_id = database.Column(
+        database.String(26),
+        database.ForeignKey("evershop_connection.id", ondelete="CASCADE", onupdate="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    external_order_id = database.Column(database.String(64), nullable=False, index=True)
+    status = database.Column(database.String(24), default="pending", nullable=False, index=True)
+    attempts = database.Column(database.Integer(), default=0, nullable=False)
+    available_at = database.Column(database.DateTime(timezone=True), nullable=True)
+    payment_method = database.Column(database.String(100), nullable=True)
+    payment_status = database.Column(database.String(100), nullable=True)
+    last_error = database.Column(database.Text(), nullable=True)
+    completed_at = database.Column(database.DateTime(timezone=True), nullable=True)
+
+
 class EcommerceWebhookEvent(database.Model, BaseTabla):  # type: ignore[name-defined]
     """Evento de webhook persistido antes de confirmar su recepción."""
 

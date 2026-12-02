@@ -18,16 +18,16 @@
   de existencias está desactivada; Cacao no envía una cantidad cero que los
   marque agotados. Esto no elimina el riesgo de sobreventa del checkout.
 
-La prueba live más reciente pasó contra EverShop v2.4.0 por HTTPS: autenticó,
-publicó un SKU único y luego lo encontró de nuevo por SKU mediante GraphQL. La
-prueba de importación de pedido requiere `EVERSHOP_LIVE_ORDER_ID`; no hay una
-orden de prueba vigente en la tienda, por lo que la publicación del catálogo no
-se debe interpretar como verificación live de importación de pedidos.
+La publicación live de catálogo por HTTPS en `https://kityshop.online` pasó. El
+checkout real fue probado y falló por incompatibilidades del runtime EverShop:
+la API devuelve un UUID compacto que su ruta de checkout rechaza y, al enviar el
+UUID canónico, el checkout falla con `Field resolvers returned different value
+- payment_method, cod, null`. Por eso no existe todavía evidencia live de
+importación o compensación de pedidos.
 
-La suite del plugin pasó con `56 passed, 1 skipped`; la prueba live de catálogo
-pasó por separado. El workflow `CI` en GitHub Actions ejecuta Ruff, Black y las
-pruebas unitarias para pushes a `main` y pull requests. La documentación de
-comandos y variables de entorno está en el README.
+La suite del plugin y el workflow de este cambio deben quedar registrados en
+`phase-0c-results.md` al cerrar la revisión. El workflow `CI` ejecuta Ruff,
+Black y las pruebas unitarias para pushes a `main` y pull requests.
 
 ## Límite de inventario pendiente
 
@@ -54,7 +54,7 @@ existencias concurrentemente durante el checkout.
    reserva de existencias en Cacao antes de aprobarlos mediante O2C.
 5. Administrar propiedades y variantes desde la pantalla de Catálogo.
 
-El conector está listo para integración de catálogo y recepción de pedidos
-bajo revisión operativa. La sincronización bidireccional de inventario y el
-ciclo completo de cancelación/reembolso quedan pendientes de la API del core y
-de pruebas live específicas.
+El conector aún no está certificado para pedidos de clientes. El estado es
+No-Go hasta resolver el checkout real de EverShop, demostrar importación y
+compensación, y completar las pruebas PostgreSQL concurrentes y de recuperación
+descritas en `phase-0c-results.md`.

@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_FLOOR
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -44,6 +44,7 @@ from cacao_accounting.ecommerce_catalog import (
     validate_catalog_scope,
 )
 from cacao_accounting.runtime_mode import is_desktop_mode
+from cacao_accounting.inventario.service import InsufficientStockError
 from cacao_accounting.ventas.services import create_sales_order_from_lines
 
 from .client import EverShopClient, EverShopError, validate_store_url, verify_webhook_signature
@@ -54,6 +55,7 @@ from .models import (
     EcommerceGroupMap,
     EcommerceOptionMap,
     EcommerceOrderMap,
+    EcommerceOrderCompensation,
     EcommerceProductMap,
     EcommerceSyncJob,
     EcommerceWebhookEvent,
@@ -1032,10 +1034,16 @@ def import_order(
     existing = _find_order_map(connection.id, external_id)
     if existing is not None and existing.sales_order_id:
         return existing
+    if existing is not None and existing.sync_status == "rejected_stock":
+        return existing
     api = client or connection_client(connection)
     order = api.get_order(external_id)
     if order is None:
         raise ConnectorError(_("El pedido no existe en EverShop."), code="order_not_found", status_code=404)
+    external_status = order.get("status") or {}
+    external_status = external_status.get("code") if isinstance(external_status, Mapping) else external_status
+    if str(external_status or "").lower() in {"canceled", "closed"}:
+        raise ConnectorError(_("No se importan pedidos cancelados o cerrados en EverShop."), code="order_not_importable")
     currency = str(order.get("currency") or "").strip()
     if currency != connection.currency:
         raise ConnectorError(
@@ -1061,6 +1069,13 @@ def import_order(
                 strict_prices=False,
                 reserve_stock=True,
             )
+            remote_grand_total = _decimal_from(order.get("grandTotal"))
+            cacao_grand_total = Decimal(str(sales_order.grand_total or 0))
+            if abs(remote_grand_total - cacao_grand_total) > Decimal("0.05"):
+                raise ConnectorError(
+                    _("El total con impuestos de Cacao no coincide con el pedido EverShop."),
+                    code="order_tax_total_mismatch",
+                )
             mapping.sales_order_id = sales_order.id
             mapping.sync_status = "imported"
             mapping.last_synced_at = datetime.now(tz=UTC)
@@ -1080,6 +1095,43 @@ def import_order(
             code="order_concurrent",
             status_code=409,
         ) from exc
+    except InsufficientStockError as exc:
+        # The failed savepoint leaves no partial SalesOrder. Persist a separate
+        # incident before attempting any remote side effect so restarts can
+        # recover without importing or compensating the order twice.
+        mapping = existing or _new_order_map(connection, external_id, order)
+        mapping.sync_status = "rejected_stock"
+        mapping.last_error = str(exc)[:2000]
+        payment_status = order.get("paymentStatus") or {}
+        if isinstance(payment_status, Mapping):
+            payment_status = payment_status.get("code")
+        incident = database.session.execute(
+            select(EcommerceOrderCompensation).filter_by(
+                connection_id=connection.id,
+                external_order_id=external_id,
+            )
+        ).scalar_one_or_none()
+        if incident is None:
+            database.session.add(
+                EcommerceOrderCompensation(
+                    connection_id=connection.id,
+                    external_order_id=external_id,
+                    status="pending",
+                    attempts=0,
+                    available_at=datetime.now(tz=UTC),
+                    payment_method=str(order.get("paymentMethod") or "")[:100],
+                    payment_status=str(payment_status or "")[:100],
+                    last_error=str(exc)[:2000],
+                )
+            )
+        log_task_event(
+            mapping,
+            "rejected",
+            _("Pedido EverShop %(order)s rechazado por existencias insuficientes.")
+            % {"order": order.get("orderNumber") or external_id},
+        )
+        database.session.commit()
+        return mapping
     connection.last_order_sync_at = datetime.now(tz=UTC)
     database.session.commit()
     return mapping
@@ -1104,8 +1156,6 @@ def _order_remarks(order: Mapping[str, Any]) -> str:
             "shipment": shipment.get("code") if isinstance(shipment, Mapping) else "",
         },
     ]
-    if order.get("customerEmail"):
-        parts.append(_("Comprador: %(email)s") % {"email": order.get("customerEmail")})
     return " | ".join(parts)
 
 
@@ -1154,6 +1204,8 @@ def receive_webhook(
         payload = json.loads(raw_body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ConnectorError(_("El webhook no contiene JSON válido."), code="webhook_invalid_json") from exc
+    if not isinstance(payload, Mapping):
+        raise ConnectorError(_("El payload del webhook es inválido."), code="webhook_invalid_payload")
     delivery = str(delivery_id or payload.get("id") or payload.get("event_id") or "").strip()
     if not delivery:
         raise ConnectorError(_("El webhook no incluye identificador de entrega."), code="webhook_delivery_missing")
@@ -1166,7 +1218,9 @@ def receive_webhook(
         connection_id=connection.id,
         delivery_id=delivery,
         topic=str(topic or payload.get("topic") or "unknown")[:100],
-        payload=raw_body.decode("utf-8"),
+        # EverShop webhook bodies may contain customer names, addresses and
+        # email addresses. Keep only fields needed for idempotency/recovery.
+        payload=json.dumps(_minimal_webhook_payload(payload), ensure_ascii=False),
         status="received",
         received_at=datetime.now(tz=UTC),
     )
@@ -1182,6 +1236,33 @@ def receive_webhook(
             raise ConnectorError(_("No se pudo registrar el webhook."), code="webhook_persist_failed", status_code=409)
         return duplicate, False
     return event, True
+
+
+def _minimal_webhook_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Reduce a webhook envelope to identifiers and status metadata only."""
+    source = payload.get("data") if isinstance(payload.get("data"), Mapping) else payload
+    order = source.get("order") if isinstance(source.get("order"), Mapping) else {}
+    data: dict[str, Any] = {}
+    for key in ("uuid", "order_uuid", "orderUuid", "updated_at", "updatedAt"):
+        value = source.get(key)
+        if value is not None and isinstance(value, (str, int, float)):
+            data[key] = value
+    for key in ("status", "new_status", "newStatus"):
+        value = source.get(key)
+        if isinstance(value, Mapping):
+            value = value.get("code")
+        if value is not None and isinstance(value, (str, int, float)):
+            data[key] = value
+    for key in ("uuid", "order_uuid", "orderUuid"):
+        value = order.get(key)
+        if value is not None and isinstance(value, (str, int, float)):
+            data.setdefault(key, value)
+    return {
+        "id": payload.get("id"),
+        "event_id": payload.get("event_id"),
+        "topic": payload.get("topic"),
+        "data": data,
+    }
 
 
 def _event_order_id(payload: Mapping[str, Any]) -> str | None:
@@ -1213,13 +1294,33 @@ def _refresh_order_map_status(
         event.status = "skipped"
         event.last_error = _("El pedido aún no está importado.")
         return
-    data = payload.get("data") if isinstance(payload.get("data"), Mapping) else payload
-    status = data.get("status") or data.get("new_status") or data.get("newStatus")
+    # Delivery order is not guaranteed. Re-read the current order so an older
+    # event cannot roll the mapping back to a stale status.
+    order = connection_client(connection).get_order(order_id)
+    if order is None:
+        raise ConnectorError(
+            _("No se pudo reconciliar el estado actual del pedido EverShop."),
+            code="order_reconciliation_not_found",
+            status_code=502,
+        )
+    status = order.get("status")
     if isinstance(status, Mapping):
         status = status.get("code")
     if status:
         mapping.external_status = str(status)[:50]
-    mapping.external_updated_at = _to_datetime(data.get("updated_at") or data.get("updatedAt"))
+    mapping.external_updated_at = _to_datetime(order.get("updatedAt"))
+    payment = order.get("paymentStatus") or {}
+    payment_code = payment.get("code") if isinstance(payment, Mapping) else payment
+    if mapping.sales_order_id and (
+        str(status or "").lower() == "canceled"
+        or str(payment_code or "").lower() == "canceled"
+        or str(payment_code or "").lower().endswith("refunded")
+    ):
+        mapping.sync_status = "external_review"
+        mapping.last_error = _(
+            "EverShop canceló o reembolsó este pedido. Revise y complete la anulación/devolución "
+            "en el flujo de Cacao Accounting; el conector no altera documentos del core."
+        )
     event.status = "processed"
 
 
@@ -1325,5 +1426,120 @@ def process_pending_jobs(connection: EcommerceConnection, *, limit: int = 10) ->
             job.status = "failed" if job.attempts < MAX_SYNC_ATTEMPTS else "dead"
             job.last_error = str(exc)[:2000]
             result["failed"] += 1
+        database.session.commit()
+    return result
+
+
+def process_pending_compensations(
+    connection: EcommerceConnection,
+    *,
+    limit: int = 10,
+    client: EverShopClient | None = None,
+) -> dict[str, int]:
+    """Cancela pedidos sin cobro y reembolsa pagos confirmados cuando EverShop lo confirma.
+
+    Los pagos fuera de línea/métodos desconocidos quedan en revisión manual.
+    Un timeout en reembolso nunca se reintenta automáticamente: se relee el
+    pedido y se requiere revisión si el resultado no puede demostrarse.
+    """
+    require_cloud()
+    now = datetime.now(tz=UTC)
+    incidents = list(
+        database.session.execute(
+            select(EcommerceOrderCompensation)
+            .where(
+                EcommerceOrderCompensation.connection_id == connection.id,
+                EcommerceOrderCompensation.status.in_(("pending", "retry")),
+                EcommerceOrderCompensation.available_at <= now,
+            )
+            .order_by(EcommerceOrderCompensation.available_at)
+            .limit(max(1, int(limit)))
+        ).scalars()
+    )
+    api = client or connection_client(connection)
+    result = {"completed": 0, "retry": 0, "manual_review": 0}
+    for incident in incidents:
+        incident.attempts = int(incident.attempts or 0) + 1
+        refund_requested = False
+        try:
+            order = api.get_order(incident.external_order_id)
+            if order is None:
+                raise ConnectorError(_("EverShop no encontró el pedido para compensarlo."), code="compensation_order_missing")
+            payment = order.get("paymentStatus") or {}
+            payment_code = str(payment.get("code") or "") if isinstance(payment, Mapping) else str(payment)
+            order_status = order.get("status") or {}
+            order_code = str(order_status.get("code") or "") if isinstance(order_status, Mapping) else str(order_status)
+            incident.payment_method = str(order.get("paymentMethod") or "")[:100]
+            incident.payment_status = payment_code[:100]
+
+            if order_code == "canceled" or payment_code == "canceled":
+                incident.status = "completed"
+            elif payment_code in {"pending", "cod_pending", "paypal_authorized", "paypal_failed"}:
+                try:
+                    api.cancel_order(incident.external_order_id, "Insufficient stock in Cacao Accounting")
+                except EverShopError:
+                    # The request may have reached EverShop. Resolve by current
+                    # state before scheduling another cancellation.
+                    current = api.get_order(incident.external_order_id)
+                    current_status = (current or {}).get("status") or {}
+                    current_payment = (current or {}).get("paymentStatus") or {}
+                    current_status = current_status.get("code") if isinstance(current_status, Mapping) else current_status
+                    current_payment = current_payment.get("code") if isinstance(current_payment, Mapping) else current_payment
+                    if current_status == "canceled" or current_payment == "canceled":
+                        incident.status = "completed"
+                    else:
+                        raise
+                if incident.status != "completed":
+                    current = api.get_order(incident.external_order_id)
+                    current_status = (current or {}).get("status") or {}
+                    current_payment = (current or {}).get("paymentStatus") or {}
+                    current_status = current_status.get("code") if isinstance(current_status, Mapping) else current_status
+                    current_payment = current_payment.get("code") if isinstance(current_payment, Mapping) else current_payment
+                    if current_status == "canceled" or current_payment == "canceled":
+                        incident.status = "completed"
+                    else:
+                        raise ConnectorError(
+                            _("EverShop no confirmó la cancelación del pedido."), code="compensation_cancel_unconfirmed"
+                        )
+            elif str(order.get("paymentMethod") or "").lower() not in {"cod", "cashondelivery"} and bool(
+                order.get("canRefund")
+            ):
+                grand_total = order.get("grandTotal") or {}
+                amount = grand_total.get("value") if isinstance(grand_total, Mapping) else grand_total
+                refund_requested = True
+                response = api.refund_order(incident.external_order_id, str(_decimal_from(amount)))
+                response_data = response.get("data") or {}
+                if response_data.get("isFullRefund") is not True:
+                    raise ConnectorError(_("EverShop no confirmó el reembolso total."), code="compensation_refund_unconfirmed")
+                incident.status = "completed"
+            else:
+                incident.status = "manual_review"
+                incident.last_error = _("El método o estado de pago requiere revisión y reembolso manual en EverShop.")
+
+            if incident.status == "completed":
+                incident.completed_at = datetime.now(tz=UTC)
+                incident.last_error = None
+                result["completed"] += 1
+            elif incident.status == "manual_review":
+                result["manual_review"] += 1
+        except EverShopError as exc:
+            incident.last_error = str(exc)[:2000]
+            if refund_requested:
+                # EverShop/payment gateways do not provide a stable idempotency
+                # key for refunds. An ambiguous timeout must never issue a
+                # second refund automatically.
+                incident.status = "manual_review"
+                result["manual_review"] += 1
+            elif exc.retryable and incident.attempts < MAX_SYNC_ATTEMPTS:
+                incident.status = "retry"
+                incident.available_at = now + timedelta(minutes=min(2**incident.attempts, 60))
+                result["retry"] += 1
+            else:
+                incident.status = "manual_review"
+                result["manual_review"] += 1
+        except ConnectorError as exc:
+            incident.last_error = str(exc)[:2000]
+            incident.status = "manual_review"
+            result["manual_review"] += 1
         database.session.commit()
     return result
