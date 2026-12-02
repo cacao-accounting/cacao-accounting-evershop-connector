@@ -7,19 +7,39 @@ from __future__ import annotations
 
 from typing import Any
 
+from cacao_accounting.audit_trail_service import log_update
+from cacao_accounting.auth.permisos import Permisos
+from cacao_accounting.database import (
+    CompanyParty,
+    Currency,
+    EcommerceProductGroupAxis,
+    EcommerceProductGroupItem,
+    Entity,
+    Item,
+    Party,
+    PriceList,
+    Warehouse,
+    database,
+)
+from cacao_accounting.database.helpers import obtener_id_modulo_por_nombre
+from cacao_accounting.decorators import exige_acceso_compania, verifica_permiso
+from cacao_accounting.ecommerce_catalog import (
+    CatalogError,
+    delete_catalog_group,
+    get_catalog_group,
+    get_catalog_item,
+    list_catalog_groups,
+    list_catalog_items,
+    save_catalog_group,
+    save_item_properties,
+)
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_babel import gettext as _
 from flask_login import current_user, login_required
 from sqlalchemy import select
 
-from cacao_accounting.auth.permisos import Permisos
-from cacao_accounting.database import CompanyParty, Currency, Entity, Item, Party, PriceList, Warehouse, database
-from cacao_accounting.decorators import exige_acceso_compania, verifica_permiso
-from cacao_accounting.ecommerce_catalog import CatalogError, list_catalog_groups, list_catalog_items
-from cacao_accounting.database.helpers import obtener_id_modulo_por_nombre
-
 from .client import EverShopError
-from .models import EcommerceOrderMap, EcommerceProductMap
+from .models import EcommerceGroupMap, EcommerceOrderMap, EcommerceProductMap
 from .services import (
     ConnectorError,
     get_connection,
@@ -280,6 +300,142 @@ def catalog(connection_id: str):
         page=page,
         search=search,
         selected=_selected_map(connection.id),
+    )
+
+
+@evershop.route("/connections/<connection_id>/catalog/items/<path:item_code>/properties", methods=("GET", "POST"))
+@login_required
+@verifica_permiso("admin", "configurar")
+def item_properties(connection_id: str, item_code: str):
+    """Edita propiedades comerciales usando el servicio público del core."""
+    connection = _require_connection(connection_id)
+    try:
+        item = get_catalog_item(connection.company, item_code)
+        if request.method == "POST":
+            properties = []
+            for code, value, label in zip(
+                request.form.getlist("property_code"),
+                request.form.getlist("value_code"),
+                request.form.getlist("display_value"),
+                strict=False,
+            ):
+                if code.strip() or value.strip() or label.strip():
+                    properties.append({"property_code": code, "value_code": value, "display_value": label})
+            member_groups = list(
+                database.session.execute(
+                    select(EcommerceProductGroupItem.group_id).filter_by(company=connection.company, item_code=item_code)
+                ).scalars()
+            )
+            if member_groups:
+                axes = set(
+                    database.session.execute(
+                        select(EcommerceProductGroupAxis.property_code).where(
+                            EcommerceProductGroupAxis.group_id.in_(member_groups)
+                        )
+                    ).scalars()
+                )
+                existing_values = {prop.property_code.casefold(): prop.value_code.casefold() for prop in item.properties}
+                submitted_values = {
+                    str(prop["property_code"]).strip().casefold(): str(prop["value_code"]).strip().casefold()
+                    for prop in properties
+                }
+                if any(
+                    submitted_values.get(str(axis).casefold()) != existing_values.get(str(axis).casefold()) for axis in axes
+                ):
+                    raise ConnectorError(
+                        _("Retire el artículo de sus grupos antes de cambiar una propiedad que define variantes."),
+                        code="group_property_locked",
+                    )
+            before = {
+                "id": item_code,
+                "document_type": "item_properties",
+                "company": connection.company,
+                "properties": [
+                    {
+                        "property_code": prop.property_code,
+                        "value_code": prop.value_code,
+                        "display_value": prop.display_value,
+                    }
+                    for prop in item.properties
+                ],
+            }
+            save_item_properties(item_code, properties)
+            after_item = get_catalog_item(connection.company, item_code)
+            after = {
+                **before,
+                "properties": [
+                    {
+                        "property_code": prop.property_code,
+                        "value_code": prop.value_code,
+                        "display_value": prop.display_value,
+                    }
+                    for prop in after_item.properties
+                ],
+            }
+            if before["properties"] != after["properties"]:
+                log_update(after, before, after, _("Propiedades comerciales actualizadas desde EverShop."))
+            database.session.commit()
+            flash(_("Propiedades del artículo actualizadas."), "success")
+            return redirect(url_for("evershop.item_properties", connection_id=connection.id, item_code=item_code))
+    except (CatalogError, ConnectorError) as exc:
+        database.session.rollback()
+        flash(str(exc), "danger")
+        item = None
+    return render_template("evershop/item_properties.html", connection=connection, item=item)
+
+
+@evershop.route("/connections/<connection_id>/catalog/groups", methods=("GET", "POST"))
+@login_required
+@verifica_permiso("admin", "configurar")
+def catalog_groups(connection_id: str):
+    """Crea, edita o elimina grupos mediante servicios públicos del core."""
+    connection = _require_connection(connection_id)
+    company = connection.company
+    try:
+        if request.method == "POST":
+            action = str(request.form.get("action") or "save")
+            code = str(request.form.get("code") or "").strip()
+            if action == "delete":
+                linked_group = get_catalog_group(company, code)
+                mapped = database.session.execute(
+                    select(EcommerceGroupMap.id).filter_by(connection_id=connection.id, group_id=linked_group.id)
+                ).first()
+                if mapped:
+                    raise ConnectorError(
+                        _("No se puede eliminar un grupo publicado en EverShop; desactívelo y conserve su historial."),
+                        code="group_published",
+                    )
+                delete_catalog_group(company, code)
+                database.session.commit()
+                flash(_("Grupo de productos eliminado."), "success")
+                return redirect(url_for("evershop.catalog_groups", connection_id=connection.id))
+            axes = [value.strip() for value in request.form.get("axes", "").split(",") if value.strip()]
+            members = [{"item_code": value} for value in request.form.getlist("item_codes") if value.strip()]
+            save_catalog_group(
+                company,
+                code,
+                str(request.form.get("name") or ""),
+                axes,
+                members,
+                is_active=request.form.get("is_active") == "1",
+            )
+            database.session.commit()
+            flash(_("Grupo de variantes guardado."), "success")
+            return redirect(url_for("evershop.catalog_groups", connection_id=connection.id, code=code))
+        groups, _total = list_catalog_groups(company, page=1, per_page=100)
+        code = str(request.args.get("code") or "").strip()
+        selected_group = get_catalog_group(company, code) if code else None
+        items, _total_items = list_catalog_items(company, page=1, per_page=200)
+    except (CatalogError, ConnectorError) as exc:
+        database.session.rollback()
+        flash(str(exc), "danger")
+        groups, items, selected_group = [], [], None
+    return render_template(
+        "evershop/catalog_groups.html",
+        connection=connection,
+        groups=groups,
+        items=items,
+        selected_group=selected_group,
     )
 
 

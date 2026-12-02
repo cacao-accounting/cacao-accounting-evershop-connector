@@ -5,9 +5,9 @@
 
 from __future__ import annotations
 
+from cacao_accounting.database import Party, PriceList, database
 from sqlalchemy import select
 
-from cacao_accounting.database import Party, PriceList, database
 from cacao_accounting_modulo_evershop.services import save_connection
 
 
@@ -205,10 +205,82 @@ def test_catalogo_selecciona_y_sincroniza(app, admin_client, monkeypatch) -> Non
     assert "ART01" in page.get_data(as_text=True)
 
 
+def test_edita_propiedades_desde_la_interfaz(app, admin_client) -> None:
+    """La pantalla actualiza propiedades mediante el servicio de catálogo."""
+    data = _form_data(app)
+    with app.app_context():
+        connection = save_connection(**{**data, "attribute_group_id": 1, "package_id": 2})
+        connection_id = connection.id
+    response = admin_client.post(
+        f"/integrations/evershop/connections/{connection_id}/catalog/items/ART01/properties",
+        data={
+            "property_code": ["color", "size"],
+            "value_code": ["black", "m"],
+            "display_value": ["Negro", "Mediana"],
+        },
+    )
+    assert response.status_code == 302
+    page = admin_client.get(f"/integrations/evershop/connections/{connection_id}/catalog/items/ART01/properties")
+    body = page.get_data(as_text=True)
+    assert "color" in body
+    assert "Mediana" in body
+    with app.app_context():
+        from cacao_accounting.database import AuditTrail
+
+        audit = database.session.execute(select(AuditTrail).filter_by(document_type="item_properties")).scalar_one()
+        assert audit.company == "cacao"
+        assert "Mediana" in audit.after_json
+
+
+def test_crea_edita_y_elimina_grupo_desde_la_interfaz(app, admin_client) -> None:
+    """La interfaz administra grupos con las validaciones del core."""
+    data = _form_data(app)
+    with app.app_context():
+        connection = save_connection(**{**data, "attribute_group_id": 1, "package_id": 2})
+        connection_id = connection.id
+    property_response = admin_client.post(
+        f"/integrations/evershop/connections/{connection_id}/catalog/items/ART01/properties",
+        data={"property_code": ["color"], "value_code": ["black"], "display_value": ["Negro"]},
+    )
+    assert property_response.status_code == 302
+    group_response = admin_client.post(
+        f"/integrations/evershop/connections/{connection_id}/catalog/groups",
+        data={"code": "CAMISETA", "name": "Camiseta", "axes": "color", "item_codes": ["ART01"], "is_active": "1"},
+    )
+    assert group_response.status_code == 302
+    detail = admin_client.get(f"/integrations/evershop/connections/{connection_id}/catalog/groups?code=CAMISETA")
+    assert detail.status_code == 200
+    assert "camiseta" in detail.get_data(as_text=True)
+    locked_property = admin_client.post(
+        f"/integrations/evershop/connections/{connection_id}/catalog/items/ART01/properties",
+        data={"property_code": ["color"], "value_code": ["white"], "display_value": ["Blanco"]},
+    )
+    assert locked_property.status_code == 200
+    assert "Retire el artículo de sus grupos" in locked_property.get_data(as_text=True)
+    with app.app_context():
+        from cacao_accounting.ecommerce_catalog import get_catalog_item
+
+        assert get_catalog_item("cacao", "ART01").properties[0].value_code == "black"
+    update = admin_client.post(
+        f"/integrations/evershop/connections/{connection_id}/catalog/groups",
+        data={"code": "CAMISETA", "name": "Camiseta Básica", "axes": "color", "item_codes": ["ART01"], "is_active": "1"},
+    )
+    assert update.status_code == 302
+    updated = admin_client.get(f"/integrations/evershop/connections/{connection_id}/catalog/groups?code=CAMISETA")
+    assert "Camiseta Básica" in updated.get_data(as_text=True)
+    deleted = admin_client.post(
+        f"/integrations/evershop/connections/{connection_id}/catalog/groups",
+        data={"action": "delete", "code": "CAMISETA"},
+    )
+    assert deleted.status_code == 302
+    page = admin_client.get(f"/integrations/evershop/connections/{connection_id}/catalog/groups")
+    assert "camiseta" not in page.get_data(as_text=True)
+
+
 def test_pedidos_importa_y_procesa(app, admin_client, monkeypatch) -> None:
     """La pantalla de pedidos importa por UUID y procesa la cola."""
-    from cacao_accounting_modulo_evershop.models import EcommerceProductMap
     from cacao_accounting_modulo_evershop import services
+    from cacao_accounting_modulo_evershop.models import EcommerceProductMap
 
     fake = RouteFakeClient()
     monkeypatch.setattr(services, "connection_client", lambda _connection: fake)

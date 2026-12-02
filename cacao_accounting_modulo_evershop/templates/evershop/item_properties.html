@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block contenido %}
+<nav aria-label="{{ _('breadcrumb') }}">
+  <ol class="breadcrumb lh-sm">
+    <li class="breadcrumb-item"><a href="{{ url_for('evershop.index') }}">EverShop</a></li>
+    <li class="breadcrumb-item"><a href="{{ url_for('evershop.catalog', connection_id=connection.id) }}">{{ _('Catálogo') }}</a></li>
+    <li class="breadcrumb-item active" aria-current="page">{{ _('Propiedades del artículo') }}</li>
+  </ol>
+</nav>
+
+{% if item %}
+<div class="ca-card" style="max-width: 900px; margin: 0 auto;">
+  <div class="ca-card-header bg-primary text-white">
+    <h1 class="h5 mb-0">{{ _('Propiedades comerciales') }} · {{ item.code }} — {{ item.name }}</h1>
+  </div>
+  <div class="p-4">
+    <p class="text-muted">{{ _('Estas propiedades describen una variante del artículo. El código del valor identifica la combinación; la etiqueta es lo que verá el comprador.') }}</p>
+    <form method="POST">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div id="property-rows">
+        {% for prop in item.properties %}
+        <div class="row g-2 mb-2 property-row">
+          <div class="col-md-4"><label class="form-label">{{ _('Propiedad') }}</label><input class="form-control" name="property_code" value="{{ prop.property_code }}" maxlength="50"></div>
+          <div class="col-md-4"><label class="form-label">{{ _('Código del valor') }}</label><input class="form-control" name="value_code" value="{{ prop.value_code }}" maxlength="50"></div>
+          <div class="col-md-4"><label class="form-label">{{ _('Valor visible') }}</label><input class="form-control" name="display_value" value="{{ prop.display_value }}" maxlength="150"></div>
+        </div>
+        {% else %}
+        <div class="row g-2 mb-2 property-row">
+          <div class="col-md-4"><label class="form-label">{{ _('Propiedad') }}</label><input class="form-control" name="property_code" maxlength="50" placeholder="color"></div>
+          <div class="col-md-4"><label class="form-label">{{ _('Código del valor') }}</label><input class="form-control" name="value_code" maxlength="50" placeholder="negro"></div>
+          <div class="col-md-4"><label class="form-label">{{ _('Valor visible') }}</label><input class="form-control" name="display_value" maxlength="150" placeholder="Negro"></div>
+        </div>
+        {% endfor %}
+      </div>
+      <button class="btn btn-outline-secondary btn-sm" type="button" id="add-property">{{ _('Agregar propiedad') }}</button>
+      <div class="d-flex justify-content-between mt-4">
+        <a class="btn btn-outline-secondary" href="{{ url_for('evershop.catalog', connection_id=connection.id) }}">{{ _('Volver al catálogo') }}</a>
+        <button class="btn btn-primary" type="submit">{{ _('Guardar propiedades') }}</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+document.getElementById('add-property').addEventListener('click', () => {
+  const row = document.querySelector('.property-row').cloneNode(true);
+  row.querySelectorAll('input').forEach((input) => { input.value = ''; input.removeAttribute('placeholder'); });
+  document.getElementById('property-rows').appendChild(row);
+});
+</script>
+{% endif %}
+{% endblock %}

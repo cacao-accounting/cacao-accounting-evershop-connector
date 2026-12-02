@@ -309,44 +309,19 @@ combinaciones.
 
 ### 8.1 Crear propiedades y grupo en Cacao
 
-El MVP no incluye una pantalla del core para propiedades y grupos. Use el
-servicio oficial del catálogo desde `flask shell`:
+Desde **EverShop → Catálogo**, use **Editar** en cada SKU para definir sus
+propiedades. Cada valor tiene un código estable (por ejemplo, `negro`) y una
+etiqueta visible (por ejemplo, `Negro`). Después abra **Grupos y variantes**,
+cree el grupo, indique los códigos de propiedad que definen sus ejes y marque
+los SKU que lo componen. El formulario también permite editar o eliminar
+grupos que todavía no se han publicado en EverShop.
 
-```bash
-cd /ruta/a/cacao-accounting
-source .venv/bin/activate
-flask shell
-```
-
-```python
-from cacao_accounting.database import database
-from cacao_accounting.ecommerce_catalog import (
-    save_catalog_group,
-    save_item_properties,
-)
-
-save_item_properties("CAM-ROJA-M", [
-    {"property_code": "color", "value_code": "rojo", "display_value": "Rojo"},
-    {"property_code": "talla", "value_code": "m", "display_value": "M"},
-])
-save_item_properties("CAM-AZUL-M", [
-    {"property_code": "color", "value_code": "azul", "display_value": "Azul"},
-    {"property_code": "talla", "value_code": "m", "display_value": "M"},
-])
-
-save_catalog_group(
-    company="cacao",
-    code="camisas",
-    name="Camisas",
-    axes=["color", "talla"],
-    members=[
-        {"item_code": "CAM-ROJA-M"},
-        {"item_code": "CAM-AZUL-M"},
-    ],
-)
-
-database.session.commit()
-```
+La pantalla llama los servicios públicos de catálogo de Cacao Accounting; no
+escribe directamente en las tablas maestras. Las propiedades describen el SKU
+del core y son compartidas por las compañías que usan ese artículo. La pantalla
+registra cada cambio en Audit Trail. El servicio de grupos valida sus miembros
+y el ámbito de compañía. Para cambiar un valor que define un grupo, retire
+primero ese SKU del grupo.
 
 Reglas del core:
 
@@ -682,8 +657,8 @@ Para rotar:
   cliente por defecto.
 - No se infieren facturas, cobros, entregas ni devoluciones desde estados
   externos.
-- No hay pantalla del core para propiedades y grupos de variantes; se usa el
-  servicio oficial del catálogo.
+- Las propiedades y grupos se administran desde **EverShop → Catálogo** con
+  permisos administrativos de la compañía.
 - La programación automática de reintentos y reconciliación requiere un proceso
   externo o una integración futura con el planificador de Cacao.
 - La prueba de concurrencia de inventario ya se ejecutó y confirmó riesgos

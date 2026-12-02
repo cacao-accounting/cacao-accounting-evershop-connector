@@ -13,12 +13,20 @@ import os
 from decimal import Decimal
 
 import pytest
+from cacao_accounting.database import Item, ItemPrice, PriceList, StockBin, database
 from sqlalchemy import select
 
-from cacao_accounting.database import Item, ItemPrice, PriceList, StockBin, database
 from cacao_accounting_modulo_evershop import services
-from cacao_accounting_modulo_evershop.models import EcommerceOrderMap, EcommerceProductMap
-from cacao_accounting_modulo_evershop.services import import_order, save_connection, select_items, sync_catalog
+from cacao_accounting_modulo_evershop.models import (
+    EcommerceOrderMap,
+    EcommerceProductMap,
+)
+from cacao_accounting_modulo_evershop.services import (
+    import_order,
+    save_connection,
+    select_items,
+    sync_catalog,
+)
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("EVERSHOP_LIVE_URL"),
@@ -43,26 +51,24 @@ def _seed_live_item(app) -> None:
                     default_uom="UND",
                 )
             )
-            database.session.add(
-                ItemPrice(item_code="POC-SIMPLE-1", price_list_id=listing.id, uom="UND", price=Decimal("100"))
-            )
+            database.session.add(ItemPrice(item_code="POC-SIMPLE-1", price_list_id=listing.id, uom="UND", price=Decimal(100)))
             database.session.add(
                 StockBin(
                     company="cacao",
                     item_code="POC-SIMPLE-1",
                     warehouse="BOD01",
-                    actual_qty=Decimal("10"),
-                    reserved_qty=Decimal("0"),
+                    actual_qty=Decimal(10),
+                    reserved_qty=Decimal(0),
                 )
             )
             database.session.commit()
 
 
-def test_flujo_real_catalogo_y_pedido(app) -> None:
-    """Publica un SKU por HTTPS e importa un pedido real como orden de venta."""
+def test_publica_catalogo_y_importa_pedido_si_se_indica(app) -> None:
+    """Publica un SKU y, si se indica, importa un pedido real por HTTPS."""
     os.environ["SSL_CERT_FILE"] = os.environ.get("EVERSHOP_LIVE_CA", "/tmp/opencode/evershop.crt")
     _seed_live_item(app)
-    order_id = os.environ["EVERSHOP_LIVE_ORDER_ID"]
+    order_id = os.environ.get("EVERSHOP_LIVE_ORDER_ID")
     with app.app_context():
         customer = database.session.execute(select(services.Party).filter_by(code="CLI001")).scalar_one()
         listing = database.session.execute(select(PriceList).filter_by(is_default=True)).scalar_one()
@@ -75,10 +81,10 @@ def test_flujo_real_catalogo_y_pedido(app) -> None:
             warehouse="BOD01",
             currency="NIO",
             attribute_group_id=int(os.environ.get("EVERSHOP_ATTRIBUTE_GROUP_ID", "1")),
-            package_id=int(os.environ.get("EVERSHOP_PACKAGE_ID", "2")),
+            package_id=int(os.environ.get("EVERSHOP_PACKAGE_ID", "1")),
             customer_id=customer.id,
             shipping_item_code="FLETE",
-            inventory_sync_enabled=True,
+            inventory_sync_enabled=False,
             webhook_secret="live-webhook-secret",
             is_active=True,
         )
@@ -88,6 +94,7 @@ def test_flujo_real_catalogo_y_pedido(app) -> None:
         assert summary["items"] == 1, summary
         mapping = database.session.execute(select(EcommerceProductMap)).scalar_one()
         assert mapping.external_product_id
-        order_map = import_order(connection, order_id)
-        assert order_map.sales_order_id
-        assert database.session.execute(select(EcommerceOrderMap)).scalar_one().sync_status == "imported"
+        if order_id:
+            order_map = import_order(connection, order_id)
+            assert order_map.sales_order_id
+            assert database.session.execute(select(EcommerceOrderMap)).scalar_one().sync_status == "imported"

@@ -14,6 +14,9 @@
     <p class="text-muted mb-0">{{ connection.company }} · {{ connection.store_url }}</p>
   </div>
   <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('evershop.connection_edit', connection_id=connection.id) }}">{{ _('Configuración') }}</a>
+  <div class="btn-group">
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('evershop.catalog_groups', connection_id=connection.id) }}">{{ _('Grupos y variantes') }}</a>
+  </div>
 </div>
 
 {% if groups %}
@@ -44,6 +47,7 @@
           <th>{{ _('UOM') }}</th>
           <th>{{ _('Inventario') }}</th>
           <th>{{ _('Estado remoto') }}</th>
+          <th>{{ _('Propiedades') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -52,6 +56,7 @@
           <td>
             <input class="form-check-input" type="checkbox" name="item_codes" value="{{ item.code }}" {% if selected.get(item.code) and selected[item.code].is_published %}checked{% endif %}>
           </td>
+          <td><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('evershop.item_properties', connection_id=connection.id, item_code=item.code) }}">{{ _('Editar') }}</a></td>
           <td><code>{{ item.code }}</code></td>
           <td>
             {{ item.name }}
@@ -74,7 +79,7 @@
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="6" class="text-muted">{{ _('No hay artículos vendibles para los filtros indicados.') }}</td></tr>
+        <tr><td colspan="7" class="text-muted">{{ _('No hay artículos vendibles para los filtros indicados.') }}</td></tr>
         {% endfor %}
       </tbody>
     </table>
