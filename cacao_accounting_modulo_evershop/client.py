@@ -360,7 +360,7 @@ class EverShopClient:
     def find_product_by_sku(self, sku: str) -> dict[str, Any] | None:
         """Busca un producto remoto por SKU exacto mediante GraphQL."""
         data = self.graphql(
-            'query($sku:ID!){products(filters:[{key:"sku",operation:in,value:$sku}])'
+            'query($sku:String!){products(filters:[{key:"sku",operation:in,value:$sku}])'
             "{items{productId uuid sku name urlKey status price{regular{value}} inventory{qty}}}}",
             {"sku": sku},
         )

@@ -10,6 +10,7 @@ suite unitaria por defecto.
 from __future__ import annotations
 
 import os
+import uuid
 from decimal import Decimal
 
 import pytest
@@ -34,14 +35,14 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def _seed_live_item(app) -> None:
+def _seed_live_item(app, sku: str) -> None:
     """Agrega al escenario el SKU del pedido real creado en EverShop."""
     with app.app_context():
         listing = database.session.execute(select(PriceList).filter_by(is_default=True)).scalar_one()
-        if database.session.execute(select(Item).filter_by(code="POC-SIMPLE-1")).scalar_one_or_none() is None:
+        if database.session.execute(select(Item).filter_by(code=sku)).scalar_one_or_none() is None:
             database.session.add(
                 Item(
-                    code="POC-SIMPLE-1",
+                    code=sku,
                     name="Producto POC",
                     item_type="goods",
                     is_stock_item=True,
@@ -51,11 +52,11 @@ def _seed_live_item(app) -> None:
                     default_uom="UND",
                 )
             )
-            database.session.add(ItemPrice(item_code="POC-SIMPLE-1", price_list_id=listing.id, uom="UND", price=Decimal(100)))
+            database.session.add(ItemPrice(item_code=sku, price_list_id=listing.id, uom="UND", price=Decimal(100)))
             database.session.add(
                 StockBin(
                     company="cacao",
-                    item_code="POC-SIMPLE-1",
+                    item_code=sku,
                     warehouse="BOD01",
                     actual_qty=Decimal(10),
                     reserved_qty=Decimal(0),
@@ -67,7 +68,8 @@ def _seed_live_item(app) -> None:
 def test_publica_catalogo_y_importa_pedido_si_se_indica(app) -> None:
     """Publica un SKU y, si se indica, importa un pedido real por HTTPS."""
     os.environ["SSL_CERT_FILE"] = os.environ.get("EVERSHOP_LIVE_CA", "/tmp/opencode/evershop.crt")
-    _seed_live_item(app)
+    sku = f"POC-LIVE-{uuid.uuid4().hex[:12].upper()}"
+    _seed_live_item(app, sku)
     order_id = os.environ.get("EVERSHOP_LIVE_ORDER_ID")
     with app.app_context():
         customer = database.session.execute(select(services.Party).filter_by(code="CLI001")).scalar_one()
@@ -89,11 +91,13 @@ def test_publica_catalogo_y_importa_pedido_si_se_indica(app) -> None:
             is_active=True,
         )
         assert services.test_connection(connection)["ok"] is True
-        select_items(connection, ["POC-SIMPLE-1"])
+        select_items(connection, [sku])
         summary = sync_catalog(connection)
         assert summary["items"] == 1, summary
         mapping = database.session.execute(select(EcommerceProductMap)).scalar_one()
         assert mapping.external_product_id
+        remote = services.connection_client(connection).find_product_by_sku(sku)
+        assert remote and remote["uuid"] == mapping.external_product_id
         if order_id:
             order_map = import_order(connection, order_id)
             assert order_map.sales_order_id

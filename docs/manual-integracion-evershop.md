@@ -385,9 +385,11 @@ actual.
 - Se usa `available_qty = actual_qty - reserved_qty`.
 - Se convierte desde la UOM base del artículo a la UOM solicitada.
 - Se publican unidades enteras, redondeando hacia abajo.
-- Se restan los compromisos de pedidos importados que aún están en borrador y
-  no reservados en Cacao.
-- Un pedido ya aprobado y reservado no se resta dos veces.
+- La importación reserva las existencias en Cacao dentro de la misma
+  transacción que crea la orden y su mapeo externo.
+- Los compromisos externos solo descuentan pedidos heredados que sigan en
+  borrador sin una reserva del core; una reserva existente no se resta dos
+  veces.
 
 Aun así, esto **no elimina la carrera del checkout de EverShop**. Es una
 mitigación, no una garantía.
@@ -452,9 +454,11 @@ incompletos**.
 ### 10.4 Resultado
 
 - Se crea **una orden de venta en borrador** (`docstatus=0`).
+- Se reserva el stock disponible de forma atómica; si no alcanza, la orden y
+  el mapeo no se guardan.
 - No se aprueba, factura, cobra ni entrega automáticamente.
-- La aprobación, reserva, entrega, factura y cobro siguen el flujo normal de
-  Cacao.
+- La aprobación, entrega, factura y cobro siguen el flujo normal de Cacao; la
+  aprobación conserva la reserva y el rechazo o cancelación la libera.
 - El mapeo `(connection_id, external_order_id)` es único.
 - Repetir el webhook o la importación devuelve la misma orden.
 
@@ -536,9 +540,12 @@ Estados de evento:
 
 1. Revise **Pedidos**.
 2. Procese pendientes.
-3. Abra la orden de venta enlazada.
-4. Siga el flujo normal de aprobación y reserva de Cacao.
-5. No espere que EverShop facture, cobre o entregue automáticamente.
+3. Abra la orden de venta enlazada y revise su reserva de existencias.
+4. Apruebe o cancele la orden desde Cacao para conservar el flujo de O2C y
+   liberar las reservas cuando corresponda.
+5. Los eventos de cancelación de EverShop solo actualizan el estado remoto;
+   requieren revisión y cancelación manual en Cacao.
+6. No espere que EverShop facture, cobre o entregue automáticamente en Cacao.
 
 ### 12.3 Reintentos
 

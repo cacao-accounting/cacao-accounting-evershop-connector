@@ -10,8 +10,9 @@
 - Administración de propiedades de artículos y grupos de variantes desde
   **EverShop → Catálogo**, usando los servicios públicos de catálogo de Cacao
   Accounting y registrando cambios en Audit Trail.
-- Importación de pedidos a órdenes de venta en borrador de Cacao. La orden
-  sigue el flujo estándar del core y no se aprueba automáticamente.
+- Importación de pedidos a órdenes de venta en borrador de Cacao con reserva
+  atómica de existencias. La orden sigue el flujo estándar del core y no se
+  aprueba automáticamente.
 - Sincronización de inventario desactivada por defecto.
 
 La última prueba live de catálogo pasó contra la instancia de EverShop del POC.
@@ -27,13 +28,12 @@ cancelación de EverShop puede incrementar cantidad aunque el producto no
 gestione existencias. Por eso el conector no publica disponibilidad de forma
 automática.
 
-La reserva de existencias de Cacao ocurre al aprobar la orden de venta; la
-creación del borrador importado no reserva stock. Para cerrar este flujo hace
-falta una API transaccional del core que permita reservar y compensar stock con
-idempotencia. La solicitud está registrada en
-[cacao-accounting#2435](https://github.com/cacao-accounting/cacao-accounting/issues/2435).
-Hasta que exista y se valide esa API, no activar sincronización de inventario
-ni automatizar aprobación, cancelación o reembolso de pedidos.
+La API de reserva transaccional del core (#2435) ya se usa al importar pedidos.
+Una reserva insuficiente revierte en conjunto la orden y el mapeo externo. La
+aprobación O2C conserva la reserva existente; el rechazo o la cancelación de la
+orden la libera por los flujos normales de Cacao. La sincronización de
+disponibilidad permanece desactivada por defecto porque EverShop puede vender
+existencias concurrentemente durante el checkout.
 
 ## Operación
 
@@ -41,8 +41,8 @@ ni automatizar aprobación, cancelación o reembolso de pedidos.
    grupo de atributos y paquete en la pantalla del conector.
 2. Probar conexión y seleccionar los artículos que se publicarán.
 3. Sincronizar el catálogo y verificar sus mapeos.
-4. Configurar el webhook de pedidos y revisar los borradores importados en
-   Cacao antes de aprobarlos mediante el flujo normal de O2C.
+4. Configurar el webhook de pedidos y revisar los borradores importados y su
+   reserva de existencias en Cacao antes de aprobarlos mediante O2C.
 5. Administrar propiedades y variantes desde la pantalla de Catálogo.
 
 El conector está listo para integración de catálogo y recepción de pedidos

@@ -397,16 +397,19 @@ def _product_payload(
             )
         if create:
             payload["package_id"] = int(connection.package_id)
-        payload.update(
-            {
-                "manage_stock": True,
-                "qty": int(qty),
-                "stock_availability": bool(qty > 0),
-            }
-        )
+        if connection.inventory_sync_enabled:
+            payload.update(
+                {
+                    "manage_stock": True,
+                    "qty": int(qty),
+                    "stock_availability": bool(qty > 0),
+                }
+            )
+        else:
+            payload.update({"manage_stock": False, "qty": 0, "stock_availability": True})
     else:
         payload.update({"manage_stock": False, "qty": 0, "stock_availability": True})
-        if create:
+        if create and not item.is_stock_item:
             payload["no_shipping_required"] = True
     return payload
 
@@ -1056,6 +1059,7 @@ def import_order(
                 lines=lines,
                 remarks=remarks,
                 strict_prices=False,
+                reserve_stock=True,
             )
             mapping.sales_order_id = sales_order.id
             mapping.sync_status = "imported"
@@ -1121,6 +1125,7 @@ def pending_external_commitments(connection: EcommerceConnection, item_code: str
             SalesOrder.company == connection.company,
             SalesOrder.docstatus < 1,
             SalesOrder.cancelled_at.is_(None),
+            SalesOrder.stock_reservation_status == "not_reserved",
             SalesOrderItem.item_code == item_code,
         )
     ).scalars()

@@ -252,9 +252,9 @@ No permitir escritura directa sobre `StockBin` desde la integración.
 
 #### 6.2 Reservas y prevención de sobreventa
 
-Cacao ya dispone de mecanismos de reserva de inventario al aprobar órdenes de venta.
+Cacao dispone de una API transaccional pública para reservar existencias en órdenes en borrador e idempotente durante la aprobación O2C. La importación del conector ya la usa.
 
-La integración debe reutilizarlos sin implementar reservas contables paralelas.
+El conector reutiliza esta API sin implementar reservas contables paralelas.
 
 Sin embargo, EverShop también compromete o descuenta existencias durante su checkout.
 

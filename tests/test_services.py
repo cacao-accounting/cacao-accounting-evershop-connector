@@ -15,12 +15,15 @@ import pytest
 from sqlalchemy import select
 
 from cacao_accounting.database import Party, PriceList, SalesOrder, database
+from cacao_accounting.database import StockBin
 from cacao_accounting.ecommerce_catalog import save_catalog_group, save_item_properties
+from cacao_accounting.inventario.service import InsufficientStockError
 from cacao_accounting_modulo_evershop import services
 from cacao_accounting_modulo_evershop.crypto import decrypt_secret
 from cacao_accounting_modulo_evershop.models import (
     EcommerceAttributeMap,
     EcommerceGroupMap,
+    EcommerceOrderMap,
     EcommerceProductMap,
     EcommerceWebhookEvent,
 )
@@ -206,6 +209,8 @@ def test_publica_producto_simple_de_forma_idempotente(app, monkeypatch) -> None:
         assert any(method == "PATCH" for method, _ in fake.calls)
         assert fake.products["ART01"]["price"] == "100.00"
         assert fake.products["ART01"]["qty"] == 0
+        assert fake.products["ART01"]["manage_stock"] is False
+        assert fake.products["ART01"]["stock_availability"] is True
 
 
 def test_publica_grupo_de_variantes_con_opciones_unicas(app, monkeypatch) -> None:
@@ -253,7 +258,31 @@ def test_importa_pedido_una_sola_vez_y_reutiliza_el_mapeo(app) -> None:
         assert first.sales_order_id == second.sales_order_id
         assert len(orders) == 1
         assert orders[0].total == Decimal("200.0000")
+        assert orders[0].stock_reservation_status == "reserved"
+        stock = database.session.execute(
+            select(StockBin).filter_by(company="cacao", item_code="ART01", warehouse="BOD01")
+        ).scalar_one()
+        assert stock.reserved_qty == Decimal("2.000000000")
         assert fake.calls == 1
+
+
+def test_rechaza_importacion_si_no_alcanza_el_stock_y_no_guarda_mapeo(app) -> None:
+    """La reserva fallida revierte el pedido y su mapeo externo."""
+    connection = _connection(app)
+    _map_item(app, connection, "ART01")
+    fake = FakeOrderClient(_order_payload())
+    with app.app_context():
+        connection = database.session.get(type(connection), connection.id)
+        stock = database.session.execute(
+            select(StockBin).filter_by(company="cacao", item_code="ART01", warehouse="BOD01")
+        ).scalar_one()
+        stock.actual_qty = Decimal("1")
+        with pytest.raises(InsufficientStockError) as error:
+            import_order(connection, "order-uuid-short-stock", client=fake)
+        assert error.value.code == "insufficient_stock"
+        assert database.session.execute(select(SalesOrder)).first() is None
+        assert database.session.execute(select(EcommerceOrderMap)).first() is None
+        assert stock.reserved_qty == Decimal("0")
 
 
 def test_rechaza_pedido_con_precio_fuera_de_catalogo(app) -> None:
@@ -379,7 +408,7 @@ def test_rechaza_totales_inconsistentes_sin_crear_documento(app) -> None:
 
 
 def test_procesa_webhook_order_placed_y_reserva_compromiso(app, monkeypatch) -> None:
-    """Un webhook se procesa fuera del request y genera un compromiso externo."""
+    """Un pedido recibido por webhook se importa con reserva atómica en Cacao."""
     connection = _connection(app)
     _map_item(app, connection, "ART01")
     fake = FakeOrderClient(_order_payload())
@@ -401,8 +430,9 @@ def test_procesa_webhook_order_placed_y_reserva_compromiso(app, monkeypatch) -> 
         event = database.session.execute(select(EcommerceWebhookEvent)).scalar_one()
         assert result["processed"] == 1
         assert event.status == "processed"
-        assert services.pending_external_commitments(connection, "ART01") == Decimal("2")
+        assert services.pending_external_commitments(connection, "ART01") == Decimal("0")
         order = database.session.execute(select(SalesOrder)).scalar_one()
+        assert order.stock_reservation_status == "reserved"
         order.docstatus = 1
         database.session.commit()
         assert services.pending_external_commitments(connection, "ART01") == Decimal("0")
@@ -750,8 +780,8 @@ def test_trabajos_desconocidos_y_fallidos(app, monkeypatch) -> None:
         assert job.status == "failed"
 
 
-def test_disponibilidad_descuenta_compromisos_externos_no_reservados(app, monkeypatch) -> None:
-    """Un pedido importado en borrador resta stock; al reservarse no se resta dos veces."""
+def test_disponibilidad_usa_reserva_core_sin_descontarla_dos_veces(app, monkeypatch) -> None:
+    """La disponibilidad remota refleja la reserva del pedido importado."""
     connection = _connection(app, inventory_sync_enabled=True)
     _map_item(app, connection, "ART01")
     fake_order = FakeOrderClient(_order_payload())
@@ -765,7 +795,8 @@ def test_disponibilidad_descuenta_compromisos_externos_no_reservados(app, monkey
         sync_catalog(connection)
         assert fake.products["ART01"]["qty"] == 8
         order = database.session.get(SalesOrder, mapping.sales_order_id)
+        assert order.stock_reservation_status == "reserved"
         order.docstatus = 1
         database.session.commit()
         sync_catalog(connection)
-        assert fake.products["ART01"]["qty"] == 10
+        assert fake.products["ART01"]["qty"] == 8
