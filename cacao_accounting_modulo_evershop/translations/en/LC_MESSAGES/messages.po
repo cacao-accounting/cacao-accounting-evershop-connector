@@ -1,0 +1,804 @@
+# English translations for PROJECT.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the PROJECT project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PROJECT VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-02 03:41+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: en\n"
+"Language-Team: en <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: cacao_accounting_modulo_evershop/client.py:66
+#: cacao_accounting_modulo_evershop/client.py:72
+msgid "El destino EverShop no es una dirección pública."
+msgstr "The EverShop destination is not a public address."
+
+#: cacao_accounting_modulo_evershop/client.py:80
+msgid "No se pudo resolver el dominio de la tienda."
+msgstr "The store domain could not be resolved."
+
+#: cacao_accounting_modulo_evershop/client.py:97
+msgid "La URL de la tienda es obligatoria."
+msgstr "The store URL is required."
+
+#: cacao_accounting_modulo_evershop/client.py:100
+msgid "La tienda EverShop debe usar HTTPS."
+msgstr "The EverShop store must use HTTPS."
+
+#: cacao_accounting_modulo_evershop/client.py:103
+msgid "La URL de la tienda no puede incluir credenciales."
+msgstr "The store URL cannot include credentials."
+
+#: cacao_accounting_modulo_evershop/client.py:106
+msgid "La URL de la tienda no admite query ni fragmento."
+msgstr "The store URL cannot include a query or fragment."
+
+#: cacao_accounting_modulo_evershop/client.py:128
+msgid "Redirección HTTP no permitida."
+msgstr "HTTP redirect not allowed."
+
+#: cacao_accounting_modulo_evershop/client.py:165
+msgid "Firma de webhook ausente o inválida."
+msgstr "Missing or invalid webhook signature."
+
+#: cacao_accounting_modulo_evershop/client.py:170
+msgid "El webhook está fuera de la ventana de tolerancia."
+msgstr "The webhook is outside the tolerance window."
+
+#: cacao_accounting_modulo_evershop/client.py:178
+msgid "La firma del webhook no coincide."
+msgstr "The webhook signature does not match."
+
+#: cacao_accounting_modulo_evershop/client.py:218
+msgid "La respuesta de EverShop supera el tamaño permitido."
+msgstr "The EverShop response exceeds the allowed size."
+
+#: cacao_accounting_modulo_evershop/client.py:224
+msgid "EverShop devolvió una respuesta JSON inválida."
+msgstr "EverShop returned invalid JSON."
+
+#: cacao_accounting_modulo_evershop/client.py:226
+msgid "EverShop devolvió una respuesta inesperada."
+msgstr "EverShop returned an unexpected response."
+
+#: cacao_accounting_modulo_evershop/client.py:254
+msgid "No se pudo conectar con EverShop."
+msgstr "Could not connect to EverShop."
+
+#: cacao_accounting_modulo_evershop/client.py:288
+msgid "EverShop no devolvió los tokens de acceso."
+msgstr "EverShop did not return access tokens."
+
+#: cacao_accounting_modulo_evershop/client.py:305
+msgid "EverShop no devolvió el token renovado."
+msgstr "EverShop did not return the refreshed token."
+
+#: cacao_accounting_modulo_evershop/client.py:353
+msgid "GraphQL no devolvió datos."
+msgstr "GraphQL returned no data."
+
+#: cacao_accounting_modulo_evershop/crypto.py:39
+msgid "La clave de credenciales EverShop no es una clave Fernet válida."
+msgstr "The EverShop credentials key is not a valid Fernet key."
+
+#: cacao_accounting_modulo_evershop/crypto.py:42
+msgid "La aplicación no tiene SECRET_KEY para derivar credenciales EverShop."
+msgstr "The application has no SECRET_KEY to derive EverShop credentials."
+
+#: cacao_accounting_modulo_evershop/crypto.py:50
+msgid "El secreto a cifrar es obligatorio."
+msgstr "The secret to encrypt is required."
+
+#: cacao_accounting_modulo_evershop/crypto.py:57
+msgid "El secreto cifrado está vacío."
+msgstr "The encrypted secret is empty."
+
+#: cacao_accounting_modulo_evershop/crypto.py:61
+msgid "No se pudo descifrar el secreto de la conexión EverShop."
+msgstr "Could not decrypt the EverShop connection secret."
+
+#: cacao_accounting_modulo_evershop/routes.py:131
+#, python-format
+msgid "El valor de %(field)s es inválido."
+msgstr "The value of %(field)s is invalid."
+
+#: cacao_accounting_modulo_evershop/routes.py:182
+msgid "Conexión EverShop creada correctamente."
+msgstr "EverShop connection created successfully."
+
+#: cacao_accounting_modulo_evershop/routes.py:209
+msgid "Conexión EverShop actualizada correctamente."
+msgstr "EverShop connection updated successfully."
+
+#: cacao_accounting_modulo_evershop/routes.py:233
+msgid "Conexión verificada correctamente."
+msgstr "Connection verified successfully."
+
+#: cacao_accounting_modulo_evershop/routes.py:250
+msgid "Selección de artículos actualizada."
+msgstr "Item selection updated."
+
+#: cacao_accounting_modulo_evershop/routes.py:255
+#, python-format
+msgid ""
+"Sincronización terminada: %(items)s artículos, %(groups)s grupos, "
+"%(errors)s errores."
+msgstr ""
+"Synchronization finished: %(items)s items, %(groups)s groups, %(errors)s "
+"errors."
+
+#: cacao_accounting_modulo_evershop/routes.py:299
+#, python-format
+msgid "Pedido importado en la orden de venta %(order)s."
+msgstr "Order imported into sales order %(order)s."
+
+#: cacao_accounting_modulo_evershop/routes.py:306
+#, python-format
+msgid ""
+"Eventos procesados: %(processed)s; fallidos: %(failed)s; omitidos: "
+"%(skipped)s."
+msgstr "Events processed: %(processed)s; failed: %(failed)s; skipped: %(skipped)s."
+
+#: cacao_accounting_modulo_evershop/services.py:80
+msgid "La integración con EverShop solo está disponible en modo Cloud."
+msgstr "The EverShop integration is only available in Cloud mode."
+
+#: cacao_accounting_modulo_evershop/services.py:95
+msgid "Configuración de conexión EverShop actualizada."
+msgstr "EverShop connection settings updated."
+
+#: cacao_accounting_modulo_evershop/services.py:102
+msgid "La conexión EverShop no existe."
+msgstr "The EverShop connection does not exist."
+
+#: cacao_accounting_modulo_evershop/services.py:104
+msgid "La conexión no pertenece a la compañía indicada."
+msgstr "The connection does not belong to the indicated company."
+
+#: cacao_accounting_modulo_evershop/services.py:122
+msgid "La moneda de la conexión no es válida."
+msgstr "The connection currency is not valid."
+
+#: cacao_accounting_modulo_evershop/services.py:137
+msgid "El cliente por defecto no está habilitado para la compañía."
+msgstr "The default customer is not enabled for the company."
+
+#: cacao_accounting_modulo_evershop/services.py:150
+#: cacao_accounting_modulo_evershop/services.py:888
+msgid "El artículo de flete no está habilitado para venta."
+msgstr "The shipping item is not enabled for sale."
+
+#: cacao_accounting_modulo_evershop/services.py:208
+msgid "El grupo de atributos de EverShop es obligatorio."
+msgstr "The EverShop attribute group is required."
+
+#: cacao_accounting_modulo_evershop/services.py:213
+msgid "La compañía de la conexión no se puede cambiar."
+msgstr "The connection company cannot be changed."
+
+#: cacao_accounting_modulo_evershop/services.py:215
+msgid "El usuario y la contraseña de EverShop son obligatorios."
+msgstr "The EverShop user and password are required."
+
+#: cacao_accounting_modulo_evershop/services.py:295
+msgid "El precio publicado no es un número válido."
+msgstr "The published price is not a valid number."
+
+#: cacao_accounting_modulo_evershop/services.py:299
+#, python-format
+msgid "El precio %(price)s no es compatible con la precisión de EverShop."
+msgstr "The price %(price)s is not compatible with EverShop precision."
+
+#: cacao_accounting_modulo_evershop/services.py:339
+msgid "Configure un paquete de EverShop para publicar artículos con inventario."
+msgstr "Configure an EverShop package to publish inventory items."
+
+#: cacao_accounting_modulo_evershop/services.py:463
+#, python-format
+msgid ""
+"El atributo %(attribute)s no tiene la opción %(option)s. Créela en "
+"EverShop y repita la sincronización."
+msgstr ""
+"Attribute %(attribute)s has no option %(option)s. Create it in EverShop "
+"and repeat the synchronization."
+
+#: cacao_accounting_modulo_evershop/services.py:502
+msgid "EverShop admite como máximo cinco ejes por grupo de variantes."
+msgstr "EverShop supports at most five axes per variant group."
+
+#: cacao_accounting_modulo_evershop/services.py:519
+#, python-format
+msgid "No se pudo resolver la opción remota del artículo %(item)s."
+msgstr "Could not resolve the remote option for item %(item)s."
+
+#: cacao_accounting_modulo_evershop/services.py:663
+#, python-format
+msgid "Los artículos %(items)s no están habilitados para venta."
+msgstr "Items %(items)s are not enabled for sale."
+
+#: cacao_accounting_modulo_evershop/services.py:701
+msgid "La conexión está inactiva."
+msgstr "The connection is inactive."
+
+#: cacao_accounting_modulo_evershop/services.py:758
+msgid "El artículo no está mapeado en esta conexión."
+msgstr "The item is not mapped in this connection."
+
+#: cacao_accounting_modulo_evershop/services.py:774
+msgid "EverShop devolvió un importe inválido."
+msgstr "EverShop returned an invalid amount."
+
+#: cacao_accounting_modulo_evershop/services.py:795
+#, python-format
+msgid "El SKU %(sku)s no está mapeado en la conexión EverShop."
+msgstr "SKU %(sku)s is not mapped in the EverShop connection."
+
+#: cacao_accounting_modulo_evershop/services.py:801
+#, python-format
+msgid "El SKU %(sku)s no está habilitado para venta."
+msgstr "SKU %(sku)s is not enabled for sale."
+
+#: cacao_accounting_modulo_evershop/services.py:827
+msgid "El pedido contiene una línea sin SKU."
+msgstr "The order contains a line without SKU."
+
+#: cacao_accounting_modulo_evershop/services.py:832
+#, python-format
+msgid "La cantidad del SKU %(sku)s debe ser mayor a cero."
+msgstr "The quantity for SKU %(sku)s must be greater than zero."
+
+#: cacao_accounting_modulo_evershop/services.py:838
+#, python-format
+msgid "El precio del SKU %(sku)s no coincide con el catálogo vigente."
+msgstr "The price for SKU %(sku)s does not match the current catalog."
+
+#: cacao_accounting_modulo_evershop/services.py:845
+#, python-format
+msgid "El descuento del SKU %(sku)s es inválido."
+msgstr "The discount for SKU %(sku)s is invalid."
+
+#: cacao_accounting_modulo_evershop/services.py:861
+msgid "El pedido no tiene líneas."
+msgstr "The order has no lines."
+
+#: cacao_accounting_modulo_evershop/services.py:866
+msgid "Configure un artículo de flete para importar pedidos con envío."
+msgstr "Configure a shipping item to import orders with shipping."
+
+#: cacao_accounting_modulo_evershop/services.py:877
+#, python-format
+msgid "Flete de pedido %(order)s"
+msgstr "Shipping for order %(order)s"
+
+#: cacao_accounting_modulo_evershop/services.py:896
+msgid "Configure un cliente por defecto para importar pedidos de EverShop."
+msgstr "Configure a default customer to import EverShop orders."
+
+#: cacao_accounting_modulo_evershop/services.py:907
+#, python-format
+msgid "Los totales del pedido %(order)s no coinciden con el catálogo de Cacao."
+msgstr "The totals for order %(order)s do not match the Cacao catalog."
+
+#: cacao_accounting_modulo_evershop/services.py:959
+msgid "La importación de pedidos está deshabilitada."
+msgstr "Order import is disabled."
+
+#: cacao_accounting_modulo_evershop/services.py:962
+msgid "El identificador del pedido externo es obligatorio."
+msgstr "The external order identifier is required."
+
+#: cacao_accounting_modulo_evershop/services.py:969
+msgid "El pedido no existe en EverShop."
+msgstr "The order does not exist in EverShop."
+
+#: cacao_accounting_modulo_evershop/services.py:973
+msgid "La moneda del pedido no coincide con la conexión."
+msgstr "The order currency does not match the connection."
+
+#: cacao_accounting_modulo_evershop/services.py:980
+msgid "El pedido no tiene fecha válida."
+msgstr "The order has no valid date."
+
+#: cacao_accounting_modulo_evershop/services.py:1001
+#, python-format
+msgid "Pedido EverShop %(order)s importado."
+msgstr "EverShop order %(order)s imported."
+
+#: cacao_accounting_modulo_evershop/services.py:1009
+msgid "El pedido fue importado por otra operación concurrente."
+msgstr "The order was imported by another concurrent operation."
+
+#: cacao_accounting_modulo_evershop/services.py:1023
+#, python-format
+msgid "Pedido EverShop %(number)s (%(uuid)s)"
+msgstr "EverShop order %(number)s (%(uuid)s)"
+
+#: cacao_accounting_modulo_evershop/services.py:1025
+#, python-format
+msgid "Total externo: %(total)s %(currency)s (impuestos %(tax)s)"
+msgstr "External total: %(total)s %(currency)s (taxes %(tax)s)"
+
+#: cacao_accounting_modulo_evershop/services.py:1031
+#, python-format
+msgid "Pago: %(payment)s; envío: %(shipment)s"
+msgstr "Payment: %(payment)s; shipment: %(shipment)s"
+
+#: cacao_accounting_modulo_evershop/services.py:1038
+#, python-format
+msgid "Comprador: %(email)s"
+msgstr "Buyer: %(email)s"
+
+#: cacao_accounting_modulo_evershop/services.py:1075
+msgid "El webhook supera el tamaño permitido."
+msgstr "The webhook exceeds the allowed size."
+
+#: cacao_accounting_modulo_evershop/services.py:1078
+msgid "Configure el secreto de webhook de EverShop antes de recibir eventos."
+msgstr "Configure the EverShop webhook secret before receiving events."
+
+#: cacao_accounting_modulo_evershop/services.py:1085
+msgid "El webhook no contiene JSON válido."
+msgstr "The webhook does not contain valid JSON."
+
+#: cacao_accounting_modulo_evershop/services.py:1088
+msgid "El webhook no incluye identificador de entrega."
+msgstr "The webhook does not include a delivery identifier."
+
+#: cacao_accounting_modulo_evershop/services.py:1111
+msgid "No se pudo registrar el webhook."
+msgstr "The webhook could not be recorded."
+
+#: cacao_accounting_modulo_evershop/services.py:1138
+msgid ""
+"El evento no incluye UUID de pedido; se reconciliará por consulta "
+"periódica."
+msgstr ""
+"The event does not include an order UUID; it will be reconciled by "
+"periodic polling."
+
+#: cacao_accounting_modulo_evershop/services.py:1143
+msgid "El pedido aún no está importado."
+msgstr "The order has not been imported yet."
+
+#: cacao_accounting_modulo_evershop/services.py:1160
+msgid "El payload del webhook es inválido."
+msgstr "The webhook payload is invalid."
+
+#: cacao_accounting_modulo_evershop/services.py:1165
+#, python-format
+msgid "Tópico no administrado por el conector: %(topic)s"
+msgstr "Topic not handled by the connector: %(topic)s"
+
+#: cacao_accounting_modulo_evershop/services.py:1172
+msgid "El evento order_placed no incluye UUID de pedido."
+msgstr "The order_placed event does not include an order UUID."
+
+#: cacao_accounting_modulo_evershop/services.py:1249
+msgid "Operación de sincronización desconocida."
+msgstr "Unknown synchronization operation."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:3
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:3
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:3
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:3
+msgid "breadcrumb"
+msgstr "breadcrumb"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:5
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:5
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:5
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:5
+msgid "Inicio"
+msgstr "Home"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:6
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:6
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:7
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:6
+msgid "EverShop"
+msgstr "EverShop"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:7
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:111
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:52
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:17
+msgid "Catálogo"
+msgstr "Catalog"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:13
+msgid "Catálogo publicado"
+msgstr "Published catalog"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:16
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:18
+msgid "Configuración"
+msgstr "Settings"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:21
+msgid "Grupos de variantes de Cacao"
+msgstr "Cacao variant groups"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:25
+msgid ""
+"Al seleccionar cualquier miembro de un grupo se publica el grupo completo"
+" con sus opciones y precios."
+msgstr ""
+"Selecting any member of a group publishes the entire group with its "
+"options and prices."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:32
+msgid "Buscar por SKU, nombre o código de barras"
+msgstr "Search by SKU, name, or barcode"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:33
+msgid "Guardar selección"
+msgstr "Save selection"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:34
+msgid "Sincronizar"
+msgstr "Synchronize"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:42
+msgid "SKU"
+msgstr "SKU"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:43
+msgid "Artículo"
+msgstr "Item"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:44
+msgid "UOM"
+msgstr "UOM"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:45
+msgid "Inventario"
+msgstr "Inventory"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:46
+msgid "Estado remoto"
+msgstr "Remote status"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:65
+msgid "Sí"
+msgstr "Yes"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:65
+msgid "No"
+msgstr "No"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:72
+msgid "No publicado"
+msgstr "Not published"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:77
+msgid "No hay artículos vendibles para los filtros indicados."
+msgstr "There are no sellable items for the selected filters."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:85
+#, python-format
+msgid "%(total)s artículos vendibles"
+msgstr "%(total)s sellable items"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:88
+msgid "Anterior"
+msgstr "Previous"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/catalog.html:91
+msgid "Siguiente"
+msgstr "Next"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:7
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:13
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:16
+msgid "Nueva conexión"
+msgstr "New connection"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:7
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:13
+msgid "Editar conexión"
+msgstr "Edit connection"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:20
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:26
+msgid "Compañía"
+msgstr "Company"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:33
+msgid "URL de la tienda"
+msgstr "Store URL"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:35
+msgid "Debe usar HTTPS y ser un destino público."
+msgstr "It must use HTTPS and be a public destination."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:38
+msgid "Usuario administrador"
+msgstr "Administrator user"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:40
+msgid "Deje vacío para conservar el usuario actual."
+msgstr "Leave empty to keep the current user."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:43
+msgid "Contraseña"
+msgstr "Password"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:45
+msgid "Deje vacío para conservar la contraseña actual."
+msgstr "Leave empty to keep the current password."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:48
+msgid "Lista de precios"
+msgstr "Price list"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:50
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:67
+msgid "-- Seleccione --"
+msgstr "-- Select --"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:57
+msgid "Moneda de la tienda"
+msgstr "Store currency"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:65
+msgid "Bodega de disponibilidad"
+msgstr "Availability warehouse"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:74
+msgid "Grupo de atributos"
+msgstr "Attribute group"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:76
+msgid "Identificador del grupo de atributos de EverShop."
+msgstr "EverShop attribute group identifier."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:79
+msgid "Paquete"
+msgstr "Package"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:81
+msgid "Requerido para artículos con inventario."
+msgstr "Required for inventory items."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:84
+msgid "Cliente por defecto"
+msgstr "Default customer"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:86
+msgid "-- Sin cliente --"
+msgstr "-- No customer --"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:91
+msgid "Se usa para pedidos de invitados; no se fusionan terceros por correo."
+msgstr "Used for guest orders; parties are not merged by email."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:94
+msgid "Artículo de flete"
+msgstr "Shipping item"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:96
+msgid "-- Sin artículo de flete --"
+msgstr "-- No shipping item --"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:103
+msgid "Secreto de webhook"
+msgstr "Webhook secret"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:105
+msgid ""
+"Cópielo desde la configuración del webhook en EverShop. Déjelo vacío para"
+" conservar el actual."
+msgstr ""
+"Copy it from the webhook settings in EverShop. Leave it empty to keep the"
+" current one."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:108
+msgid "Visibilidad"
+msgstr "Visibility"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:110
+msgid "Catálogo y búsqueda"
+msgstr "Catalog and search"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:112
+msgid "Búsqueda"
+msgstr "Search"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:113
+msgid "Oculto"
+msgstr "Hidden"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:119
+msgid "Conexión activa"
+msgstr "Active connection"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:123
+msgid "Importar pedidos"
+msgstr "Import orders"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:127
+msgid "Publicar disponibilidad"
+msgstr "Publish availability"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:134
+msgid ""
+"La publicación de disponibilidad permanece deshabilitada por defecto "
+"hasta completar la prueba de concurrencia de inventario. EverShop no "
+"garantiza por sí solo la prevención de sobreventa."
+msgstr ""
+"Availability publishing remains disabled by default until the inventory "
+"concurrency test is complete. EverShop alone does not guarantee oversell "
+"prevention."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:138
+msgid "Cancelar"
+msgstr "Cancel"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:139
+msgid "Guardar conexión"
+msgstr "Save connection"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:147
+msgid "URL de webhook para EverShop"
+msgstr "Webhook URL for EverShop"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:149
+msgid ""
+"Registre esta URL en EverShop; copie el secreto generado y guárdelo en "
+"esta conexión."
+msgstr ""
+"Register this URL in EverShop; copy the generated secret and save it in "
+"this connection."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/connection_form.html:154
+msgid "Probar conexión"
+msgstr "Test connection"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:6
+msgid "Integraciones"
+msgstr "Integrations"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:13
+msgid "Conexiones EverShop"
+msgstr "EverShop connections"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:14
+msgid ""
+"Cacao administra productos, precios, inventario y documentos; EverShop "
+"administra la tienda y el checkout."
+msgstr ""
+"Cacao manages products, prices, inventory, and documents; EverShop "
+"manages the storefront and checkout."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:20
+msgid "No hay conexiones configuradas para sus compañías."
+msgstr "There are no connections configured for your companies."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:27
+msgid "Tienda"
+msgstr "Store"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:28
+msgid "Moneda"
+msgstr "Currency"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:29
+msgid "Bodega"
+msgstr "Warehouse"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:30
+msgid "Estado"
+msgstr "Status"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:31
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:65
+msgid "Última sincronización"
+msgstr "Last synchronization"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:44
+msgid "Activa"
+msgstr "Active"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:46
+msgid "Inactiva"
+msgstr "Inactive"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:49
+msgid "Nunca"
+msgstr "Never"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:51
+msgid "Editar"
+msgstr "Edit"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/index.html:53
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:7
+msgid "Pedidos"
+msgstr "Orders"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:13
+msgid "Pedidos externos"
+msgstr "External orders"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:25
+msgid "Importar un pedido"
+msgstr "Import an order"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:31
+msgid "UUID del pedido en EverShop"
+msgstr "Order UUID in EverShop"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:35
+msgid "Importar"
+msgstr "Import"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:38
+msgid ""
+"La importación es idempotente: si el pedido ya fue importado, se muestra "
+"su orden existente."
+msgstr ""
+"Import is idempotent: if the order was already imported, its existing "
+"sales order is shown."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:44
+msgid "Cola de eventos"
+msgstr "Event queue"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:46
+msgid ""
+"Procesa webhooks pendientes y reintentos de sincronización de esta "
+"conexión."
+msgstr "Process pending webhooks and synchronization retries for this connection."
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:50
+msgid "Procesar pendientes"
+msgstr "Process pending"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:61
+msgid "Pedido externo"
+msgstr "External order"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:62
+msgid "Estado EverShop"
+msgstr "EverShop status"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:63
+msgid "Orden de venta"
+msgstr "Sales order"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:64
+msgid "Estado de importación"
+msgstr "Import status"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:66
+msgid "Error"
+msgstr "Error"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:78
+msgid "Sin orden"
+msgstr "No order"
+
+#: cacao_accounting_modulo_evershop/templates/evershop/orders.html:88
+msgid "Todavía no hay pedidos importados en esta conexión."
+msgstr "There are no imported orders in this connection yet."
+
+#~ msgid ""
+#~ "Registre esta URL y el secreto de"
+#~ " webhook en EverShop. El secreto no"
+#~ " se muestra por seguridad."
+#~ msgstr ""
+#~ "Register this URL and the webhook "
+#~ "secret in EverShop. The secret is "
+#~ "not shown for security reasons."
+

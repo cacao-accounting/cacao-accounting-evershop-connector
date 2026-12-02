@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block contenido %}
+<nav aria-label="{{ _('breadcrumb') }}">
+  <ol class="breadcrumb lh-sm">
+    <li class="breadcrumb-item"><a href="{{ url_for('cacao_app.pagina_inicio') }}" class="link-dark"><i class="bi bi-house"></i> {{ _('Inicio') }}</a></li>
+    <li class="breadcrumb-item"><a href="{{ url_for('evershop.index') }}" class="link-dark">{{ _('EverShop') }}</a></li>
+    <li class="breadcrumb-item active" aria-current="page">{{ _('Nueva conexión') if not connection else _('Editar conexión') }}</li>
+  </ol>
+</nav>
+
+<div class="ca-card" style="max-width: 980px; margin: 0 auto;">
+  <div class="ca-card-header bg-primary text-white">
+    <h5 class="ca-card-title text-white mb-0"><i class="bi bi-shop-window me-1"></i> {{ _('Nueva conexión') if not connection else _('Editar conexión') }}</h5>
+  </div>
+  <div class="p-4">
+    <form method="POST" action="{{ url_for('evershop.connection_new') if not connection else url_for('evershop.connection_edit', connection_id=connection.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label for="company" class="form-label fw-bold">{{ _('Compañía') }} <span class="text-danger">*</span></label>
+          {% if connection %}
+          <input class="form-control" id="company" value="{{ connection.company }}" disabled>
+          <input type="hidden" name="company" value="{{ connection.company }}">
+          {% else %}
+          <select class="form-select" id="company" name="company" required onchange="window.location.href='{{ url_for('evershop.connection_new') }}?company='+encodeURIComponent(this.value);">
+            {% for company in companies %}
+            <option value="{{ company.code }}" {% if selected_company == company.code %}selected{% endif %}>{{ company.code }} — {{ company.name }}</option>
+            {% endfor %}
+          </select>
+          {% endif %}
+        </div>
+        <div class="col-md-6">
+          <label for="store_url" class="form-label fw-bold">{{ _('URL de la tienda') }} <span class="text-danger">*</span></label>
+          <input class="form-control" id="store_url" name="store_url" type="url" required placeholder="https://tienda.ejemplo.com" value="{{ connection.store_url if connection else '' }}">
+          <div class="form-text">{{ _('Debe usar HTTPS y ser un destino público.') }}</div>
+        </div>
+        <div class="col-md-6">
+          <label for="email" class="form-label fw-bold">{{ _('Usuario administrador') }}</label>
+          <input class="form-control" id="email" name="email" type="email" autocomplete="off" value="">
+          {% if connection %}<div class="form-text">{{ _('Deje vacío para conservar el usuario actual.') }}</div>{% endif %}
+        </div>
+        <div class="col-md-6">
+          <label for="password" class="form-label fw-bold">{{ _('Contraseña') }}</label>
+          <input class="form-control" id="password" name="password" type="password" autocomplete="new-password" value="">
+          {% if connection %}<div class="form-text">{{ _('Deje vacío para conservar la contraseña actual.') }}</div>{% endif %}
+        </div>
+        <div class="col-md-6">
+          <label for="price_list_id" class="form-label fw-bold">{{ _('Lista de precios') }} <span class="text-danger">*</span></label>
+          <select class="form-select" id="price_list_id" name="price_list_id" required>
+            <option value="">{{ _('-- Seleccione --') }}</option>
+            {% for price_list in options.get('price_lists', []) %}
+            <option value="{{ price_list.id }}" {% if connection and connection.price_list_id == price_list.id %}selected{% endif %}>{{ price_list.name }} ({{ price_list.currency }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label for="currency" class="form-label fw-bold">{{ _('Moneda de la tienda') }} <span class="text-danger">*</span></label>
+          <select class="form-select" id="currency" name="currency" required>
+            {% for currency in options.get('currencies', []) %}
+            <option value="{{ currency.code }}" {% if connection and connection.currency == currency.code %}selected{% endif %}>{{ currency.code }} — {{ currency.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label for="warehouse" class="form-label fw-bold">{{ _('Bodega de disponibilidad') }} <span class="text-danger">*</span></label>
+          <select class="form-select" id="warehouse" name="warehouse" required>
+            <option value="">{{ _('-- Seleccione --') }}</option>
+            {% for warehouse in options.get('warehouses', []) %}
+            <option value="{{ warehouse.code }}" {% if connection and connection.warehouse == warehouse.code %}selected{% endif %}>{{ warehouse.code }} — {{ warehouse.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label for="attribute_group_id" class="form-label fw-bold">{{ _('Grupo de atributos') }} <span class="text-danger">*</span></label>
+          <input class="form-control" id="attribute_group_id" name="attribute_group_id" type="number" min="1" required value="{{ connection.attribute_group_id if connection else '' }}">
+          <div class="form-text">{{ _('Identificador del grupo de atributos de EverShop.') }}</div>
+        </div>
+        <div class="col-md-3">
+          <label for="package_id" class="form-label fw-bold">{{ _('Paquete') }}</label>
+          <input class="form-control" id="package_id" name="package_id" type="number" min="1" value="{{ connection.package_id if connection and connection.package_id else '' }}">
+          <div class="form-text">{{ _('Requerido para artículos con inventario.') }}</div>
+        </div>
+        <div class="col-md-6">
+          <label for="customer_id" class="form-label fw-bold">{{ _('Cliente por defecto') }}</label>
+          <select class="form-select" id="customer_id" name="customer_id">
+            <option value="">{{ _('-- Sin cliente --') }}</option>
+            {% for customer in options.get('customers', []) %}
+            <option value="{{ customer.id }}" {% if connection and connection.default_customer_id == customer.id %}selected{% endif %}>{{ customer.code }} — {{ customer.name }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">{{ _('Se usa para pedidos de invitados; no se fusionan terceros por correo.') }}</div>
+        </div>
+        <div class="col-md-6">
+          <label for="shipping_item_code" class="form-label fw-bold">{{ _('Artículo de flete') }}</label>
+          <select class="form-select" id="shipping_item_code" name="shipping_item_code">
+            <option value="">{{ _('-- Sin artículo de flete --') }}</option>
+            {% for item in options.get('items', []) %}
+            <option value="{{ item.code }}" {% if connection and connection.shipping_item_code == item.code %}selected{% endif %}>{{ item.code }} — {{ item.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label for="webhook_secret" class="form-label fw-bold">{{ _('Secreto de webhook') }}</label>
+          <input class="form-control" id="webhook_secret" name="webhook_secret" type="password" autocomplete="new-password" value="">
+          <div class="form-text">{{ _('Cópielo desde la configuración del webhook en EverShop. Déjelo vacío para conservar el actual.') }}</div>
+        </div>
+        <div class="col-md-3">
+          <label for="visibility" class="form-label fw-bold">{{ _('Visibilidad') }}</label>
+          <select class="form-select" id="visibility" name="visibility">
+            <option value="1" {% if not connection or connection.visibility == '1' %}selected{% endif %}>{{ _('Catálogo y búsqueda') }}</option>
+            <option value="2" {% if connection and connection.visibility == '2' %}selected{% endif %}>{{ _('Catálogo') }}</option>
+            <option value="3" {% if connection and connection.visibility == '3' %}selected{% endif %}>{{ _('Búsqueda') }}</option>
+            <option value="4" {% if connection and connection.visibility == '4' %}selected{% endif %}>{{ _('Oculto') }}</option>
+          </select>
+        </div>
+        <div class="col-md-9 d-flex align-items-end gap-4">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="is_active" name="is_active" value="1" {% if connection and connection.is_active %}checked{% endif %}>
+            <label class="form-check-label" for="is_active">{{ _('Conexión activa') }}</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="import_orders" name="import_orders" value="1" {% if not connection or connection.import_orders %}checked{% endif %}>
+            <label class="form-check-label" for="import_orders">{{ _('Importar pedidos') }}</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="inventory_sync_enabled" name="inventory_sync_enabled" value="1" {% if connection and connection.inventory_sync_enabled %}checked{% endif %}>
+            <label class="form-check-label" for="inventory_sync_enabled">{{ _('Publicar disponibilidad') }}</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="alert alert-warning mt-4 mb-0">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        {{ _('La publicación de disponibilidad permanece deshabilitada por defecto hasta completar la prueba de concurrencia de inventario. EverShop no garantiza por sí solo la prevención de sobreventa.') }}
+      </div>
+
+      <div class="d-flex justify-content-between align-items-center mt-4">
+        <a href="{{ url_for('evershop.index') }}" class="btn btn-outline-secondary">{{ _('Cancelar') }}</a>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>{{ _('Guardar conexión') }}</button>
+      </div>
+    </form>
+
+    {% if connection %}
+    <hr class="my-4">
+    <div class="row g-3 align-items-end">
+      <div class="col-md-8">
+        <label class="form-label fw-bold">{{ _('URL de webhook para EverShop') }}</label>
+        <input class="form-control" value="{{ webhook_url }}" readonly>
+        <div class="form-text">{{ _('Registre esta URL en EverShop; copie el secreto generado y guárdelo en esta conexión.') }}</div>
+      </div>
+      <div class="col-md-4 text-end">
+        <form method="POST" action="{{ url_for('evershop.connection_test', connection_id=connection.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-outline-primary"><i class="bi bi-plug me-1"></i>{{ _('Probar conexión') }}</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

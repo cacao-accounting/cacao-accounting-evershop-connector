@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cacao-accounting-modulo-evershop"
+version = "0.1.0"
+description = "Conector Cloud-only entre Cacao Accounting y EverShop"
+readme = "README.md"
+requires-python = ">=3.12"
+license = {text = "Apache-2.0"}
+dependencies = [
+  "cryptography==50.0.0",
+]
+
+[tool.setuptools]
+packages = ["cacao_accounting_modulo_evershop"]
+
+[tool.setuptools.package-data]
+cacao_accounting_modulo_evershop = ["templates/**/*.html", "translations/**/*.po", "translations/**/*.mo"]

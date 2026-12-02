@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block contenido %}
+<nav aria-label="{{ _('breadcrumb') }}">
+  <ol class="breadcrumb lh-sm">
+    <li class="breadcrumb-item"><a href="{{ url_for('cacao_app.pagina_inicio') }}" class="link-dark"><i class="bi bi-house"></i> {{ _('Inicio') }}</a></li>
+    <li class="breadcrumb-item"><a href="{{ url_for('evershop.index') }}" class="link-dark">{{ _('EverShop') }}</a></li>
+    <li class="breadcrumb-item active" aria-current="page">{{ _('Catálogo') }}</li>
+  </ol>
+</nav>
+
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="h3 mb-1">{{ _('Catálogo publicado') }}</h1>
+    <p class="text-muted mb-0">{{ connection.company }} · {{ connection.store_url }}</p>
+  </div>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('evershop.connection_edit', connection_id=connection.id) }}">{{ _('Configuración') }}</a>
+</div>
+
+{% if groups %}
+<div class="alert alert-info">
+  <strong>{{ _('Grupos de variantes de Cacao') }}:</strong>
+  {% for group in groups %}
+  <span class="badge bg-secondary me-1">{{ group.code }} ({{ group.members|length }} SKU)</span>
+  {% endfor %}
+  <div class="small mt-1">{{ _('Al seleccionar cualquier miembro de un grupo se publica el grupo completo con sus opciones y precios.') }}</div>
+</div>
+{% endif %}
+
+<form method="POST" action="{{ url_for('evershop.catalog', connection_id=connection.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="d-flex gap-2 mb-3">
+    <input class="form-control" name="search" value="{{ search }}" placeholder="{{ _('Buscar por SKU, nombre o código de barras') }}">
+    <button class="btn btn-outline-secondary" type="submit" name="action" value="select">{{ _('Guardar selección') }}</button>
+    <button class="btn btn-primary" type="submit" name="action" value="sync"><i class="bi bi-arrow-repeat me-1"></i>{{ _('Sincronizar') }}</button>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-sm align-middle">
+      <thead>
+        <tr>
+          <th style="width: 40px;"></th>
+          <th>{{ _('SKU') }}</th>
+          <th>{{ _('Artículo') }}</th>
+          <th>{{ _('UOM') }}</th>
+          <th>{{ _('Inventario') }}</th>
+          <th>{{ _('Estado remoto') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>
+            <input class="form-check-input" type="checkbox" name="item_codes" value="{{ item.code }}" {% if selected.get(item.code) and selected[item.code].is_published %}checked{% endif %}>
+          </td>
+          <td><code>{{ item.code }}</code></td>
+          <td>
+            {{ item.name }}
+            {% if item.properties %}
+            <div class="small text-muted">
+              {% for prop in item.properties %}{{ prop.property_code }}: {{ prop.display_value }}{% if not loop.last %} · {% endif %}{% endfor %}
+            </div>
+            {% endif %}
+          </td>
+          <td>{{ item.sale_uom or item.default_uom }}</td>
+          <td>{% if item.is_stock_item %}<span class="badge bg-info text-dark">{{ _('Sí') }}</span>{% else %}<span class="badge bg-secondary">{{ _('No') }}</span>{% endif %}</td>
+          <td>
+            {% set mapping = selected.get(item.code) %}
+            {% if mapping %}
+            <span class="badge bg-{{ 'success' if mapping.sync_status == 'synced' else 'warning text-dark' }}">{{ mapping.sync_status }}</span>
+            {% if mapping.last_error %}<div class="small text-danger">{{ mapping.last_error }}</div>{% endif %}
+            {% else %}
+            <span class="badge bg-light text-dark">{{ _('No publicado') }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-muted">{{ _('No hay artículos vendibles para los filtros indicados.') }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</form>
+
+<div class="d-flex justify-content-between align-items-center">
+  <span class="text-muted small">{{ _('%(total)s artículos vendibles', total=total) }}</span>
+  <div class="btn-group">
+    {% if page > 1 %}
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('evershop.catalog', connection_id=connection.id, page=page-1, search=search) }}">{{ _('Anterior') }}</a>
+    {% endif %}
+    {% if page * 50 < total %}
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('evershop.catalog', connection_id=connection.id, page=page+1, search=search) }}">{{ _('Siguiente') }}</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block contenido %}
+<nav aria-label="{{ _('breadcrumb') }}">
+  <ol class="breadcrumb lh-sm">
+    <li class="breadcrumb-item"><a href="{{ url_for('cacao_app.pagina_inicio') }}" class="link-dark"><i class="bi bi-house"></i> {{ _('Inicio') }}</a></li>
+    <li class="breadcrumb-item"><a href="{{ url_for('evershop.index') }}" class="link-dark">{{ _('EverShop') }}</a></li>
+    <li class="breadcrumb-item active" aria-current="page">{{ _('Pedidos') }}</li>
+  </ol>
+</nav>
+
+<div class="d-flex justify-content-between align-items-start mb-3">
+  <div>
+    <h1 class="h3 mb-1">{{ _('Pedidos externos') }}</h1>
+    <p class="text-muted mb-0">{{ connection.company }} · {{ connection.store_url }}</p>
+  </div>
+  <div>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('evershop.catalog', connection_id=connection.id) }}">{{ _('Catálogo') }}</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('evershop.connection_edit', connection_id=connection.id) }}">{{ _('Configuración') }}</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="ca-card h-100">
+      <div class="ca-card-header"><h6 class="mb-0">{{ _('Importar un pedido') }}</h6></div>
+      <div class="p-3">
+        <form method="POST" action="{{ url_for('evershop.orders', connection_id=connection.id) }}" class="row g-2 align-items-end">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="import">
+          <div class="col-md-9">
+            <label for="external_order_id" class="form-label">{{ _('UUID del pedido en EverShop') }}</label>
+            <input class="form-control" id="external_order_id" name="external_order_id" required placeholder="00000000-0000-0000-0000-000000000000">
+          </div>
+          <div class="col-md-3">
+            <button class="btn btn-primary w-100" type="submit"><i class="bi bi-download me-1"></i>{{ _('Importar') }}</button>
+          </div>
+        </form>
+        <div class="form-text mt-2">{{ _('La importación es idempotente: si el pedido ya fue importado, se muestra su orden existente.') }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="ca-card h-100">
+      <div class="ca-card-header"><h6 class="mb-0">{{ _('Cola de eventos') }}</h6></div>
+      <div class="p-3">
+        <p class="small text-muted">{{ _('Procesa webhooks pendientes y reintentos de sincronización de esta conexión.') }}</p>
+        <form method="POST" action="{{ url_for('evershop.orders', connection_id=connection.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="process">
+          <button class="btn btn-outline-primary" type="submit"><i class="bi bi-arrow-repeat me-1"></i>{{ _('Procesar pendientes') }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="table-responsive">
+  <table class="table table-sm align-middle">
+    <thead>
+      <tr>
+        <th>{{ _('Pedido externo') }}</th>
+        <th>{{ _('Estado EverShop') }}</th>
+        <th>{{ _('Orden de venta') }}</th>
+        <th>{{ _('Estado de importación') }}</th>
+        <th>{{ _('Última sincronización') }}</th>
+        <th>{{ _('Error') }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for mapping in mappings %}
+      <tr>
+        <td><code class="small">{{ mapping.external_order_id }}</code></td>
+        <td>{{ mapping.external_status or '—' }}</td>
+        <td>
+          {% if mapping.sales_order_id %}
+          <a href="{{ url_for('ventas.ventas_orden_venta', order_id=mapping.sales_order_id) }}">{{ mapping.sales_order_id }}</a>
+          {% else %}
+          <span class="text-muted">{{ _('Sin orden') }}</span>
+          {% endif %}
+        </td>
+        <td>
+          <span class="badge bg-{{ 'success' if mapping.sync_status == 'imported' else 'warning text-dark' }}">{{ mapping.sync_status }}</span>
+        </td>
+        <td>{{ mapping.last_synced_at or mapping.created }}</td>
+        <td class="small text-danger">{{ mapping.last_error or '' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="text-muted">{{ _('Todavía no hay pedidos importados en esta conexión.') }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
