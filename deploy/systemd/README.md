@@ -25,6 +25,8 @@ de conexiones activas. No vuelve a enviar reembolsos con resultado ambiguo: los
 reconcilia por API y deja revisión manual cuando no puede confirmar un reembolso
 total. Los pagos offline y estados desconocidos también requieren revisión.
 Una conexión con disponibilidad deshabilitada no se sincroniza.
+La primera ejecución ocurre dos minutos después de activar los timers; las
+siguientes respetan el intervalo configurado.
 
 Para inspeccionar o ejecutar el trabajo:
 
