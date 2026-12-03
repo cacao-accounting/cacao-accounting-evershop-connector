@@ -17,6 +17,8 @@ carrito, checkout y experiencia del comprador.
 - Importación idempotente de pedidos como órdenes de venta mediante O2C, con
   reserva atómica de existencias en Cacao.
 - Reintentos, incidencias y trazabilidad en tablas propiedad del plugin.
+- Procesamiento periódico y recuperable de cancelaciones/reembolsos pendientes
+  desde un comando independiente para systemd.
 
 ## Requisitos
 

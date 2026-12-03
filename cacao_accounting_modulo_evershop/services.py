@@ -1519,21 +1519,25 @@ def process_pending_compensations(
     """
     require_cloud()
     now = datetime.now(tz=UTC)
-    incidents = list(
-        database.session.execute(
+    api = client or connection_client(connection)
+    result = {"completed": 0, "retry": 0, "manual_review": 0}
+    # Claim one row per transaction. Keeping its PostgreSQL row lock through
+    # the remote call prevents a second worker from issuing the same
+    # cancellation/refund while allowing it to process other incidents.
+    for attempt_index in range(max(1, int(limit))):
+        incident = database.session.execute(
             select(EcommerceOrderCompensation)
             .where(
                 EcommerceOrderCompensation.connection_id == connection.id,
                 EcommerceOrderCompensation.status.in_(("pending", "retry")),
-                EcommerceOrderCompensation.available_at <= now,
+                EcommerceOrderCompensation.available_at <= datetime.now(tz=UTC),
             )
-            .order_by(EcommerceOrderCompensation.available_at)
-            .limit(max(1, int(limit)))
-        ).scalars()
-    )
-    api = client or connection_client(connection)
-    result = {"completed": 0, "retry": 0, "manual_review": 0}
-    for incident in incidents:
+            .order_by(EcommerceOrderCompensation.available_at, EcommerceOrderCompensation.id)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        ).scalar_one_or_none()
+        if incident is None:
+            break
         incident.attempts = int(incident.attempts or 0) + 1
         refund_requested = False
         try:

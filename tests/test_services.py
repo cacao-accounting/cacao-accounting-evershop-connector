@@ -525,6 +525,78 @@ def test_compensacion_no_reintenta_pedido_ya_entregado(app) -> None:
         assert incident.status == "manual_review"
 
 
+@pytest.mark.skipif(
+    not os.environ.get("EVERSHOP_TEST_DATABASE_URL"),
+    reason="Requiere PostgreSQL real para verificar el bloqueo de compensaciones concurrentes",
+)
+def test_postgres_dos_workers_no_procesan_la_misma_compensacion(app) -> None:
+    """El segundo worker omite una compensación que el primero mantiene bloqueada."""
+    from cacao_accounting_modulo_evershop.models import EcommerceOrderCompensation
+
+    connection = _connection(app)
+    connection_id = connection.id
+    with app.app_context():
+        connection = database.session.get(type(connection), connection_id)
+        incident = EcommerceOrderCompensation(
+            connection_id=connection.id,
+            external_order_id="concurrent-compensation-order",
+            payment_method="cod",
+            payment_status="cod_pending",
+            status="pending",
+            available_at=datetime.now(tz=UTC),
+        )
+        database.session.add(incident)
+        database.session.commit()
+        incident_id = incident.id
+
+    remote_read_started = threading.Event()
+    allow_first_worker_to_finish = threading.Event()
+
+    class BlockingCanceledOrder:
+        calls = 0
+
+        def get_order(self, _order_id):
+            self.calls += 1
+            remote_read_started.set()
+            assert allow_first_worker_to_finish.wait(timeout=10)
+            return {"status": {"code": "canceled"}, "paymentStatus": {"code": "canceled"}}
+
+    class UnexpectedRemoteCall:
+        def get_order(self, _order_id):
+            raise AssertionError("El segundo worker no debe procesar una fila bloqueada")
+
+    first_client = BlockingCanceledOrder()
+
+    def run_first_worker():
+        with app.app_context():
+            database.session.remove()
+            current = database.session.get(type(connection), connection_id)
+            try:
+                return services.process_pending_compensations(current, client=first_client)
+            finally:
+                database.session.remove()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(run_first_worker)
+        if not remote_read_started.wait(timeout=10):
+            allow_first_worker_to_finish.set()
+            first.result(timeout=10)
+            pytest.fail("El primer worker no alcanzó la consulta remota")
+        with app.app_context():
+            database.session.remove()
+            current = database.session.get(type(connection), connection_id)
+            second = services.process_pending_compensations(current, client=UnexpectedRemoteCall())
+        allow_first_worker_to_finish.set()
+        first_result = first.result(timeout=10)
+
+    assert second == {"completed": 0, "retry": 0, "manual_review": 0}
+    assert first_result["completed"] == 1
+    assert first_client.calls == 1
+    with app.app_context():
+        persisted = database.session.get(EcommerceOrderCompensation, incident_id)
+        assert persisted.status == "completed"
+
+
 def test_compensacion_no_reintenta_reembolso_ambiguo(app) -> None:
     """Un timeout en el gateway deja revisión manual para evitar doble reembolso."""
     from cacao_accounting_modulo_evershop.client import EverShopError

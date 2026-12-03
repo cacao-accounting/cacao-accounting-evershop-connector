@@ -15,6 +15,7 @@ dependencies = [
 
 [project.scripts]
 cacao-evershop-sync-inventory = "cacao_accounting_modulo_evershop.worker:main"
+cacao-evershop-process-compensations = "cacao_accounting_modulo_evershop.compensation_worker:main"
 
 [tool.setuptools]
 packages = ["cacao_accounting_modulo_evershop"]

@@ -22,9 +22,9 @@ pendientes las limitaciones operativas de la fase 0C.
 - Sincronización periódica mediante un comando Python de una sola ejecución y
   timer systemd configurable. Se mantiene el botón **Sincronizar** para operar
   bajo demanda.
-- Timer systemd instalado y activo en este host cada 5 minutos. El servicio
-  oneshot se ejecutó correctamente; todavía no hay conexiones EverShop
-  configuradas en Cacao para sincronizar inventario.
+- Timer systemd para inventario y compensaciones instalado y activo en este host
+  cada 5 minutos. El oneshot de compensaciones terminó correctamente; no hay
+  conexiones EverShop activas configuradas en Cacao.
 - Dos pedidos EverShop concurrentes por la última unidad y una venta directa
   del Core/POS concurrente con EverShop: PostgreSQL permitió exactamente una
   reserva en cada carrera.
@@ -67,14 +67,17 @@ repositorio.
 
 No se considera listo para clientes que dependan de automatización desatendida:
 
-1. El timer procesa únicamente la disponibilidad. Los trabajos de sincronización
-   y las compensaciones de pedidos todavía requieren procesamiento desde la
-   pantalla administrativa.
+1. El timer procesa compensaciones `pending`/`retry` con bloqueo de fila en
+   PostgreSQL y el timer de inventario publica solo si la conexión lo habilita.
+   Los trabajos generales de catálogo y pedidos aún requieren procesamiento
+   desde la pantalla administrativa.
 2. Una cancelación externa posterior a la importación requiere revisión manual
    para preservar el flujo O2C y sus reservas.
 3. No hay una confirmación live de reembolso de un pago capturado; los métodos
-   offline o estados ambiguos requieren revisión manual.
-4. No se notifica automáticamente al comprador cuando Cacao rechaza un pedido.
+   offline, parciales o estados ambiguos requieren revisión manual.
+4. EverShop envía las notificaciones de cancelación/reembolso con sus
+   suscriptores nativos, pero este host no tiene servicio de correo registrado,
+   por lo que falta verificar entrega al comprador.
 5. No existe reconciliación automática de la disponibilidad remota tras una
    compensación.
 6. La sincronización de disponibilidad es periódica, no por evento, y el PATCH

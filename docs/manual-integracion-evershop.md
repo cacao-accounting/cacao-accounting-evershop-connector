@@ -549,8 +549,10 @@ veces el evento.
 El webhook se persiste antes de responder. El procesamiento comercial se hace
 fuera del request mediante:
 
-- **Pedidos → Procesar pendientes**. No hay un worker automático: una persona
-  autorizada debe ejecutar esta acción para procesar la cola y compensaciones.
+- Los pedidos y webhooks pendientes se procesan desde **Pedidos → Procesar
+  pendientes**. Las compensaciones con estado `pending` o `retry` también se
+  procesan con `cacao-evershop-process-compensations` y su timer systemd; los
+  estados `manual_review` requieren intervención de una persona autorizada.
 
 Estados de evento:
 
@@ -576,23 +578,28 @@ Estados de evento:
 1. Revise **Pedidos**.
 2. Procese pendientes.
 3. Abra la orden de venta enlazada y revise su reserva de existencias.
-4. Apruebe o cancele la orden desde Cacao para conservar el flujo de O2C y
-   liberar las reservas cuando corresponda.
-5. Los eventos de cancelación de EverShop solo actualizan el estado remoto;
-   dejan el mapeo en revisión y requieren completar el proceso correspondiente
-   en Cacao.
-6. Revise la tabla **Compensaciones e incidencias**. Los reembolsos ambiguos,
+4. Si EverShop cancela una orden que Cacao ya importó, abra la orden enlazada en
+   Cacao y use su acción **Cancelar** únicamente si sigue en borrador, no está
+   cerrada y no tiene entregas ni facturas activas. Cacao aplicará las reglas de
+   aprobación configuradas y liberará reservas solo cuando el flujo O2C permita
+   la cancelación. No cancele una orden aprobada, cerrada o con documentos
+   derivados; resuelva primero esos documentos desde sus flujos nativos.
+5. Los eventos externos de cancelación solo actualizan el estado remoto y dejan
+   el mapeo para revisión. La acción manual en Cacao conserva la autorización,
+   auditoría y reservas del Core.
+6. Revise **Compensaciones e incidencias**. Los reembolsos ambiguos,
    pagos offline y estados desconocidos requieren revisión manual en EverShop y
    en el proveedor de pago.
-6. No espere que EverShop facture, cobre o entregue automáticamente en Cacao.
+7. No espere que EverShop facture, cobre o entregue automáticamente en Cacao.
 
 ### 12.3 Reintentos
 
 - Los webhooks fallidos se reintentan hasta 5 veces.
 - Los trabajos de catálogo y pedidos se reintentan hasta 5 veces.
-- Las compensaciones por cancelación se reintentan con espera creciente. Los
-  reembolsos que terminan en timeout se detienen para revisión manual y nunca se
-  repiten automáticamente.
+- El timer de compensaciones reintenta cancelaciones transitorias con espera
+  creciente. Los reembolsos que terminan en timeout se reconcilian consultando
+  EverShop; solo un estado total confirmado completa la incidencia. Nunca se
+  repite automáticamente un reembolso ambiguo.
 - Los errores permanentes requieren corrección manual.
 - Después de corregir, vuelva a ejecutar la sincronización o el procesamiento.
 
@@ -709,7 +716,9 @@ Para rotar:
 - Las propiedades y grupos se administran desde **EverShop → Catálogo** con
   permisos administrativos de la compañía.
 - El timer opcional de systemd actualiza disponibilidad cada N minutos; no
-  ejecuta instantáneamente después de cada movimiento. Consulte
+  ejecuta instantáneamente después de cada movimiento. El mismo instalador
+  habilita el procesador periódico de compensaciones; los estados que necesitan
+  revisión humana permanecen en la pantalla administrativa. Consulte
   `deploy/systemd/README.md`.
 - Las carreras reales de checkout/PATCH siguen siendo un riesgo bloqueante para
   garantizar cantidades exactas; consulte `docs/phase-0b-results.md`.

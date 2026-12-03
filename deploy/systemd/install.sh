@@ -11,7 +11,11 @@ if [[ "${EUID}" -ne 0 ]]; then
   exit 2
 fi
 if [[ ! -x /opt/cacao-cloud-venv/bin/cacao-evershop-sync-inventory ]]; then
-  echo "No existe el comando en /opt/cacao-cloud-venv; instale primero el paquete del plugin." >&2
+  echo "No existe el comando de inventario en /opt/cacao-cloud-venv; instale primero el paquete del plugin." >&2
+  exit 1
+fi
+if [[ ! -x /opt/cacao-cloud-venv/bin/cacao-evershop-process-compensations ]]; then
+  echo "No existe el comando de compensaciones en /opt/cacao-cloud-venv; instale primero el paquete actualizado del plugin." >&2
   exit 1
 fi
 if [[ ! -r /etc/cacao-accounting-cloud.env ]]; then
@@ -22,8 +26,16 @@ fi
 unit_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 install -m 0644 "${unit_dir}/cacao-evershop-inventory-sync.service" /etc/systemd/system/
 install -m 0644 "${unit_dir}/cacao-evershop-inventory-sync.timer" /etc/systemd/system/
+install -m 0644 "${unit_dir}/cacao-evershop-process-compensations.service" /etc/systemd/system/
+install -m 0644 "${unit_dir}/cacao-evershop-process-compensations.timer" /etc/systemd/system/
 install -d -m 0755 /etc/systemd/system/cacao-evershop-inventory-sync.timer.d
+install -d -m 0755 /etc/systemd/system/cacao-evershop-process-compensations.timer.d
 cat > /etc/systemd/system/cacao-evershop-inventory-sync.timer.d/interval.conf <<EOF
+[Timer]
+OnUnitActiveSec=
+OnUnitActiveSec=${interval_minutes}min
+EOF
+cat > /etc/systemd/system/cacao-evershop-process-compensations.timer.d/interval.conf <<EOF
 [Timer]
 OnUnitActiveSec=
 OnUnitActiveSec=${interval_minutes}min
@@ -31,5 +43,6 @@ EOF
 
 systemctl daemon-reload
 systemctl enable --now cacao-evershop-inventory-sync.timer
-printf 'Timer EverShop habilitado: cada %s minuto(s).\n' "${interval_minutes}"
-systemctl list-timers cacao-evershop-inventory-sync.timer --no-pager
+systemctl enable --now cacao-evershop-process-compensations.timer
+printf 'Timers EverShop habilitados cada %s minuto(s).\n' "${interval_minutes}"
+systemctl list-timers cacao-evershop-inventory-sync.timer cacao-evershop-process-compensations.timer --no-pager

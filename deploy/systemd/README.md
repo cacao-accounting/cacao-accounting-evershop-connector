@@ -19,14 +19,22 @@ sudo deploy/systemd/install.sh 5
 El argumento `5` configura el intervalo en minutos. Si se omite, se usan cinco
 minutos. El servicio oneshot reutiliza `/etc/cacao-accounting-cloud.env`, espera
 a `cacao-accounting-cloud.service` y registra su salida en el journal de
-systemd. Una conexión con disponibilidad deshabilitada no se sincroniza.
+systemd. El instalador también habilita el procesador oneshot de compensaciones
+al mismo intervalo; procesa únicamente incidencias durables `pending`/`retry`
+de conexiones activas. No vuelve a enviar reembolsos con resultado ambiguo: los
+reconcilia por API y deja revisión manual cuando no puede confirmar un reembolso
+total. Los pagos offline y estados desconocidos también requieren revisión.
+Una conexión con disponibilidad deshabilitada no se sincroniza.
 
 Para inspeccionar o ejecutar el trabajo:
 
 ```bash
 systemctl list-timers cacao-evershop-inventory-sync.timer
+systemctl list-timers cacao-evershop-process-compensations.timer
 sudo systemctl start cacao-evershop-inventory-sync.service
 journalctl -u cacao-evershop-inventory-sync.service
+sudo systemctl start cacao-evershop-process-compensations.service
+journalctl -u cacao-evershop-process-compensations.service
 ```
 
 El intervalo se puede cambiar ejecutando de nuevo el instalador con otro número
@@ -35,7 +43,14 @@ desinstalarlo:
 
 ```bash
 sudo systemctl disable --now cacao-evershop-inventory-sync.timer
+sudo systemctl disable --now cacao-evershop-process-compensations.timer
 ```
+
+El bloqueo `FOR UPDATE SKIP LOCKED` en PostgreSQL evita que dos ejecuciones
+tomen la misma incidencia mientras una petición remota está en curso. El
+servicio procesa hasta diez incidencias por conexión en cada ejecución; las
+siguientes quedan para el próximo ciclo. Una caída del proceso libera el lock y
+la incidencia durable sigue disponible para recuperación.
 
 ## Alcance y seguridad de inventario
 
