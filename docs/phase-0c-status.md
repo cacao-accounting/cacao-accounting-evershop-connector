@@ -22,6 +22,9 @@ pendientes las limitaciones operativas de la fase 0C.
 - Sincronización periódica mediante un comando Python de una sola ejecución y
   timer systemd configurable. Se mantiene el botón **Sincronizar** para operar
   bajo demanda.
+- Timer systemd instalado y activo en este host cada 5 minutos. El servicio
+  oneshot se ejecutó correctamente; todavía no hay conexiones EverShop
+  configuradas en Cacao para sincronizar inventario.
 - Dos pedidos EverShop concurrentes por la última unidad y una venta directa
   del Core/POS concurrente con EverShop: PostgreSQL permitió exactamente una
   reserva en cada carrera.

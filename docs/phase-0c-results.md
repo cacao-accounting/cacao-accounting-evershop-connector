@@ -69,8 +69,10 @@ se rechaza con error controlado.
 - Prueba live de actualización de inventario: `1 passed` contra
   `https://kityshop.online`.
 - `systemd-analyze verify` validó el archivo timer y `bash -n` validó el
-  instalador. El timer aún no se ha instalado en el host; después de publicar el
-  paquete se validará su ejecución oneshot con systemd.
+  instalador. El paquete se instaló en `/opt/cacao-cloud-venv`; el timer quedó
+  habilitado en este host cada 5 minutos y su servicio oneshot terminó con éxito.
+  Cacao tiene 0 conexiones EverShop y 0 conexiones con publicación de inventario
+  habilitada, así que esta primera ejecución no actualizó productos remotos.
 - El último workflow CI publicado corresponde al commit `7a14e65`; fue verde.
   Los cambios locales aún requieren commit, push y su propio workflow.
 
