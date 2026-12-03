@@ -70,7 +70,11 @@ class FakeEverShop:
             if payload["sku"] in self.products:
                 raise AssertionError("Producto duplicado")
             external_id = self._new_id("product")
-            self.products[payload["sku"]] = {"uuid": external_id, "sku": payload["sku"], **payload}
+            self.products[payload["sku"]] = {
+                "uuid": external_id,
+                "sku": payload["sku"],
+                **payload,
+            }
             return {"data": {"uuid": external_id}}
         if method == "PATCH" and path.startswith("/products/"):
             external_id = path.rsplit("/", 1)[-1]
@@ -83,7 +87,10 @@ class FakeEverShop:
             code = payload["attribute_code"]
             external_id = self._new_id("attr")
             options = [
-                {"attributeOptionId": str(100 + index), "optionText": option["option_text"]}
+                {
+                    "attributeOptionId": str(100 + index),
+                    "optionText": option["option_text"],
+                }
                 for index, option in enumerate(payload.get("options") or [])
             ]
             self.attributes[code] = {
@@ -261,8 +268,14 @@ def test_publica_grupo_de_variantes_con_opciones_unicas(app, monkeypatch) -> Non
     monkeypatch.setattr(services, "connection_client", lambda _connection: fake)
     with app.app_context():
         connection = database.session.get(type(connection), connection.id)
-        save_item_properties("ART01", [{"property_code": "color", "value_code": "rojo", "display_value": "Rojo"}])
-        save_item_properties("ART02", [{"property_code": "color", "value_code": "azul", "display_value": "Azul"}])
+        save_item_properties(
+            "ART01",
+            [{"property_code": "color", "value_code": "rojo", "display_value": "Rojo"}],
+        )
+        save_item_properties(
+            "ART02",
+            [{"property_code": "color", "value_code": "azul", "display_value": "Azul"}],
+        )
         save_catalog_group(
             "cacao",
             "camisas",
@@ -533,7 +546,10 @@ def test_compensacion_no_reintenta_reembolso_ambiguo(app) -> None:
         database.session.commit()
 
         class TimedOutRefund:
+            reads = 0
+
             def get_order(self, _order_id):
+                self.reads += 1
                 return {
                     "status": {"code": "processing"},
                     "paymentStatus": {"code": "paid"},
@@ -550,6 +566,102 @@ def test_compensacion_no_reintenta_reembolso_ambiguo(app) -> None:
         assert result["manual_review"] == 1
         assert incident.status == "manual_review"
         assert incident.attempts == 1
+        assert incident.last_error
+
+
+def test_timeout_de_reembolso_reconcilia_estado_remoto_antes_de_revision(app) -> None:
+    """Un reembolso confirmado remoto se completa sin repetir la petición."""
+    from cacao_accounting_modulo_evershop.client import EverShopError
+    from cacao_accounting_modulo_evershop.models import EcommerceOrderCompensation
+
+    connection = _connection(app)
+    with app.app_context():
+        connection = database.session.get(type(connection), connection.id)
+        incident = EcommerceOrderCompensation(
+            connection_id=connection.id,
+            external_order_id="paid-order-timeout-refunded",
+            payment_method="stripe",
+            payment_status="paid",
+            status="pending",
+            available_at=datetime.now(tz=UTC),
+        )
+        database.session.add(incident)
+        database.session.commit()
+
+        class RefundedAfterTimeout:
+            def __init__(self):
+                self.refund_calls = 0
+                self.reads = 0
+                self.order = {
+                    "status": {"code": "processing"},
+                    "paymentStatus": {"code": "paid"},
+                    "paymentMethod": "stripe",
+                    "canRefund": True,
+                    "grandTotal": {"value": 12.5},
+                }
+
+            def get_order(self, _order_id):
+                self.reads += 1
+                return self.order
+
+            def refund_order(self, _order_id, _amount):
+                self.refund_calls += 1
+                self.order = {
+                    **self.order,
+                    "paymentStatus": {"code": "stripe_refunded"},
+                    "canRefund": False,
+                }
+                raise EverShopError("timeout after provider accepted refund", code="http_timeout")
+
+        fake = RefundedAfterTimeout()
+        result = services.process_pending_compensations(connection, client=fake)
+
+        assert result["completed"] == 1
+        assert result["manual_review"] == 0
+        assert fake.refund_calls == 1
+        assert fake.reads == 2
+        assert incident.status == "completed"
+        assert incident.completed_at is not None
+        assert incident.last_error is None
+
+
+def test_reembolso_confirmado_completa_compensacion_pagada(app) -> None:
+    """La respuesta explícita de EverShop completa un reembolso total."""
+    from cacao_accounting_modulo_evershop.models import EcommerceOrderCompensation
+
+    connection = _connection(app)
+    with app.app_context():
+        connection = database.session.get(type(connection), connection.id)
+        incident = EcommerceOrderCompensation(
+            connection_id=connection.id,
+            external_order_id="paid-order-successful-refund",
+            payment_method="stripe",
+            payment_status="paid",
+            status="pending",
+            available_at=datetime.now(tz=UTC),
+        )
+        database.session.add(incident)
+        database.session.commit()
+
+        class ConfirmedRefund:
+            def get_order(self, _order_id):
+                return {
+                    "status": {"code": "processing"},
+                    "paymentStatus": {"code": "paid"},
+                    "paymentMethod": "stripe",
+                    "canRefund": True,
+                    "grandTotal": {"value": 12.5},
+                }
+
+            def refund_order(self, _order_id, amount):
+                assert amount == "12.5"
+                return {"data": {"isFullRefund": True}}
+
+        result = services.process_pending_compensations(connection, client=ConfirmedRefund())
+
+        assert result["completed"] == 1
+        assert incident.status == "completed"
+        assert incident.completed_at is not None
 
 
 def test_rechaza_pedido_con_precio_fuera_de_catalogo(app) -> None:
@@ -614,7 +726,13 @@ def test_webhook_rechaza_json_valido_no_objeto(app) -> None:
         timestamp = int(datetime.now(tz=UTC).timestamp())
         digest = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256).hexdigest()
         with pytest.raises(ConnectorError) as error:
-            receive_webhook(connection, body, signature=f"t={timestamp},v1={digest}", delivery_id=None, topic=None)
+            receive_webhook(
+                connection,
+                body,
+                signature=f"t={timestamp},v1={digest}",
+                delivery_id=None,
+                topic=None,
+            )
         assert error.value.code == "webhook_invalid_payload"
 
 
@@ -763,7 +881,12 @@ def test_valida_datos_de_conexion_y_conserva_credenciales(app) -> None:
         with pytest.raises(ConnectorError, match="contraseña"):
             save_connection(**{**_conn_kwargs(app), "email": "", "password": ""})
         updated = save_connection(
-            **{**_conn_kwargs(app), "connection_id": connection.id, "email": "nuevo@example.test", "password": "nueva"}
+            **{
+                **_conn_kwargs(app),
+                "connection_id": connection.id,
+                "email": "nuevo@example.test",
+                "password": "nueva",
+            }
         )
         assert updated.api_email_encrypted != before_email
         assert updated.api_password_encrypted != before_password
@@ -846,8 +969,18 @@ def test_grupo_inactivo_no_se_publica(app, monkeypatch) -> None:
     monkeypatch.setattr(services, "connection_client", lambda _connection: fake)
     with app.app_context():
         connection = database.session.get(type(connection), connection.id)
-        save_item_properties("ART01", [{"property_code": "color", "value_code": "rojo", "display_value": "Rojo"}])
-        save_catalog_group("cacao", "inactivo", "Inactivo", ["color"], [{"item_code": "ART01"}], is_active=False)
+        save_item_properties(
+            "ART01",
+            [{"property_code": "color", "value_code": "rojo", "display_value": "Rojo"}],
+        )
+        save_catalog_group(
+            "cacao",
+            "inactivo",
+            "Inactivo",
+            ["color"],
+            [{"item_code": "ART01"}],
+            is_active=False,
+        )
         select_items(connection, ["ART01"])
         result = sync_catalog(connection)
         assert result["groups"][0]["skipped"] == "inactive"
@@ -906,13 +1039,25 @@ def test_errores_de_importacion_de_pedido(app) -> None:
         with pytest.raises(ConnectorError, match="líneas"):
             import_order(connection, "x", client=FakeOrderClient(_order_payload(items=[])))
         with pytest.raises(ConnectorError, match="sin SKU"):
-            import_order(connection, "x", client=FakeOrderClient(_order_payload(items=[{"productSku": ""}])))
+            import_order(
+                connection,
+                "x",
+                client=FakeOrderClient(_order_payload(items=[{"productSku": ""}])),
+            )
         with pytest.raises(ConnectorError, match="mayor a cero"):
             import_order(
                 connection,
                 "x",
                 client=FakeOrderClient(
-                    _order_payload(items=[{"productSku": "ART01", "qty": 0, "productPrice": {"value": 100}}])
+                    _order_payload(
+                        items=[
+                            {
+                                "productSku": "ART01",
+                                "qty": 0,
+                                "productPrice": {"value": 100},
+                            }
+                        ]
+                    )
                 ),
             )
         with pytest.raises(ConnectorError, match="descuento"):
@@ -945,7 +1090,11 @@ def test_errores_de_importacion_de_pedido(app) -> None:
         with pytest.raises(ConnectorError, match="cliente"):
             import_order(connection, "x", client=FakeOrderClient(_order_payload()))
         with pytest.raises(ConnectorError, match="fecha"):
-            import_order(connection, "x", client=FakeOrderClient(_order_payload(placedAt=None, createdAt=None)))
+            import_order(
+                connection,
+                "x",
+                client=FakeOrderClient(_order_payload(placedAt=None, createdAt=None)),
+            )
         connection.import_orders = False
         database.session.commit()
         with pytest.raises(ConnectorError, match="deshabilitada"):
@@ -966,7 +1115,13 @@ def test_errores_de_conversion_y_webhook(app) -> None:
         secret = decrypt_secret(connection.webhook_secret_encrypted)
         timestamp = int(datetime.now(tz=UTC).timestamp())
         with pytest.raises(ConnectorError, match="tamaño"):
-            receive_webhook(connection, b"x" * (services.MAX_WEBHOOK_BYTES + 1), signature=None, delivery_id="d", topic="t")
+            receive_webhook(
+                connection,
+                b"x" * (services.MAX_WEBHOOK_BYTES + 1),
+                signature=None,
+                delivery_id="d",
+                topic="t",
+            )
         invalid = b"{"
         invalid_signature = hmac.new(secret.encode(), f"{timestamp}.".encode() + invalid, hashlib.sha256).hexdigest()
         with pytest.raises(ConnectorError, match="JSON"):
@@ -1043,7 +1198,11 @@ def test_actualiza_estado_de_pedido_mapeado(app, monkeypatch) -> None:
             payload=json.dumps(
                 {
                     "id": "status-1",
-                    "data": {"uuid": "order-uuid-1", "status": {"code": "completed"}, "updatedAt": "2026-05-16T10:00:00Z"},
+                    "data": {
+                        "uuid": "order-uuid-1",
+                        "status": {"code": "completed"},
+                        "updatedAt": "2026-05-16T10:00:00Z",
+                    },
                 }
             ),
             status="received",
@@ -1054,7 +1213,10 @@ def test_actualiza_estado_de_pedido_mapeado(app, monkeypatch) -> None:
 
         class RemoteOrder:
             def get_order(self, _order_id):
-                return {"status": {"code": "processing"}, "updatedAt": "2026-05-17T10:00:00Z"}
+                return {
+                    "status": {"code": "processing"},
+                    "updatedAt": "2026-05-17T10:00:00Z",
+                }
 
         monkeypatch.setattr(services, "connection_client", lambda _connection: RemoteOrder())
         services.process_webhook_event(connection, event)

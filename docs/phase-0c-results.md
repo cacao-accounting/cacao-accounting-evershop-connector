@@ -17,10 +17,12 @@ El procesador de compensaciones relee primero el pedido remoto. Puede cancelar
 pedidos con pago pendiente. Para pagos ya cobrados, solo llama al endpoint de
 reembolso si EverShop expone `canRefund`; exige la confirmación de reembolso
 total en la respuesta. Los métodos offline y estados desconocidos quedan en
-`manual_review`. Un timeout de reembolso también queda en revisión manual: la
-API de EverShop/proveedor no ofrece una clave de idempotencia estable que haga
-seguro repetir una petición ambigua. Los fallos transitorios de cancelación se
-reintentan con backoff y consulta remota antes de volver a actuar.
+`manual_review`. Si una petición de reembolso agota el tiempo, el conector
+consulta el pedido una vez: completa la compensación solo si EverShop confirma
+un reembolso total; en otro caso queda en revisión manual y nunca repite la
+petición ambigua, porque EverShop/proveedor no ofrece una clave de idempotencia
+estable. Los fallos transitorios de cancelación se reintentan con backoff y
+consulta remota antes de volver a actuar.
 
 Los eventos de estado se reconcilian consultando el estado actual de EverShop,
 no confiando en el orden de entrega. Una cancelación o devolución externa de una
@@ -37,7 +39,8 @@ se rechaza con error controlado.
 - Unit tests del rechazo por falta de stock: rollback de `SalesOrder`, reserva
   sin cambios y creación de incidente idempotente.
 - Unit tests de cancelación pendiente y timeout de reembolso; el timeout nunca
-  se reintenta automáticamente.
+  se reintenta automáticamente, y el estado remoto de reembolso total se
+  reconcilia sin duplicar la petición.
 - Unit tests de webhook firmado: deduplicación, saneamiento de PII, payload
   escalar inválido y reconciliación de eventos fuera de orden.
 - Prueba live por HTTPS contra `https://kityshop.online`: conexión autenticada,
@@ -73,8 +76,8 @@ se rechaza con error controlado.
   habilitado en este host cada 5 minutos y su servicio oneshot terminó con éxito.
   Cacao tiene 0 conexiones EverShop y 0 conexiones con publicación de inventario
   habilitada, así que esta primera ejecución no actualizó productos remotos.
-- El último workflow CI publicado corresponde al commit `7a14e65`; fue verde.
-  Los cambios locales aún requieren commit, push y su propio workflow.
+- Reconciliación del estado remoto de reembolso cubierta por 3 pruebas enfocadas
+  (`3 passed`); falta publicar este cambio y esperar su workflow CI.
 
 La importación y compensación COD **sí tienen evidencia live**. El flujo de
 reembolso de un pago capturado aún no tiene confirmación live y conserva revisión

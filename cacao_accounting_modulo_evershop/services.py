@@ -1495,6 +1495,16 @@ def process_pending_jobs(connection: EcommerceConnection, *, limit: int = 10) ->
     return result
 
 
+def _is_full_refund_confirmed(order: Mapping[str, Any]) -> bool:
+    """Recognize EverShop's terminal full-refund status, excluding partial refunds."""
+    payment = order.get("paymentStatus") or {}
+    code = str(payment.get("code") or "") if isinstance(payment, Mapping) else str(payment)
+    normalized = code.strip().lower()
+    if normalized.endswith("_partial_refunded") or normalized == "partial_refunded":
+        return False
+    return normalized == "refunded" or normalized.endswith("_refunded")
+
+
 def process_pending_compensations(
     connection: EcommerceConnection,
     *,
@@ -1542,6 +1552,8 @@ def process_pending_compensations(
             incident.payment_status = payment_code[:100]
 
             if order_code == "canceled" or payment_code == "canceled":
+                incident.status = "completed"
+            elif _is_full_refund_confirmed(order):
                 incident.status = "completed"
             elif shipment_code == "delivered":
                 incident.status = "manual_review"
@@ -1598,10 +1610,24 @@ def process_pending_compensations(
             incident.last_error = str(exc)[:2000]
             if refund_requested:
                 # EverShop/payment gateways do not provide a stable idempotency
-                # key for refunds. An ambiguous timeout must never issue a
-                # second refund automatically.
-                incident.status = "manual_review"
-                result["manual_review"] += 1
+                # key for refunds. Read the remote order once to recognize a
+                # refund that succeeded despite the timeout; never send a
+                # second refund automatically when the result is not conclusive.
+                try:
+                    reconciled_order = api.get_order(incident.external_order_id)
+                except EverShopError as verify_exc:
+                    reconciled_order = None
+                    incident.last_error = (
+                        f"{exc}; {_('No se pudo consultar el pedido después del timeout del reembolso')}: {verify_exc}"
+                    )[:2000]
+                if reconciled_order is not None and _is_full_refund_confirmed(reconciled_order):
+                    incident.status = "completed"
+                    incident.completed_at = datetime.now(tz=UTC)
+                    incident.last_error = None
+                    result["completed"] += 1
+                else:
+                    incident.status = "manual_review"
+                    result["manual_review"] += 1
             elif exc.retryable and incident.attempts < MAX_SYNC_ATTEMPTS:
                 incident.status = "retry"
                 incident.available_at = now + timedelta(minutes=min(2**incident.attempts, 60))
