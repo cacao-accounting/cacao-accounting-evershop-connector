@@ -1,60 +1,82 @@
 # Estado de entrega del conector EverShop
 
-**Fecha:** 2026-12-02
-**EverShop verificado:** v2.4.0, commit `2112081`
+**Fecha de validación:** 2026-12-03
+**EverShop objetivo:** v2.4.0, commit `2112081`
+**Estado:** flujo de catálogo, checkout COD, rechazo por stock y cancelación
+validados en vivo; **No-Go para operación desatendida** mientras sigan
+pendientes las limitaciones operativas de la fase 0C.
 
 ## Funcionalidad verificada
 
-- Conexión autenticada por HTTPS con EverShop.
-- Publicación del catálogo y asociación de SKU externos.
-- Administración de propiedades de artículos y grupos de variantes desde
-  **EverShop → Catálogo**, usando los servicios públicos de catálogo de Cacao
-  Accounting y registrando cambios en Audit Trail.
-- Importación de pedidos a órdenes de venta en borrador de Cacao con reserva
-  atómica de existencias. La orden sigue el flujo estándar del core y no se
-  aprueba automáticamente.
-- Sincronización de inventario desactivada por defecto.
-- Los artículos físicos siguen disponibles en EverShop cuando la sincronización
-  de existencias está desactivada; Cacao no envía una cantidad cero que los
-  marque agotados. Esto no elimina el riesgo de sobreventa del checkout.
+- Conexión administrativa HTTPS con la tienda pública `kityshop.online`.
+- Publicación de catálogo y asociación de SKU externos.
+- Gestión de propiedades y grupos de variantes desde **EverShop → Catálogo**,
+  mediante servicios públicos de catálogo de Cacao Accounting.
+- Importación a órdenes de venta en borrador de Cacao y reserva atómica de
+  existencias mediante el servicio O2C del Core. La orden no se aprueba
+  automáticamente.
+- Checkout físico real con pago contra entrega, rechazo simulado por falta de
+  existencias en Cacao y cancelación confirmada del pedido en EverShop.
+- Publicación manual de disponibilidad: la prueba live actualizó EverShop de 10
+  a 7 unidades después de reservar 3 unidades en Cacao.
+- Sincronización periódica mediante un comando Python de una sola ejecución y
+  timer systemd configurable. Se mantiene el botón **Sincronizar** para operar
+  bajo demanda.
+- Dos pedidos EverShop concurrentes por la última unidad y una venta directa
+  del Core/POS concurrente con EverShop: PostgreSQL permitió exactamente una
+  reserva en cada carrera.
 
-La publicación live de catálogo por HTTPS en `https://kityshop.online` pasó. El
-checkout real fue probado y falló por incompatibilidades del runtime EverShop:
-la API devuelve un UUID compacto que su ruta de checkout rechaza y, al enviar el
-UUID canónico, el checkout falla con `Field resolvers returned different value
-- payment_method, cod, null`. Por eso no existe todavía evidencia live de
-importación o compensación de pedidos.
+La prueba de checkout normalizó el UUID compacto que EverShop devuelve antes de
+llamar las rutas administrativas; las lecturas y la ruta de cancelación
+funcionaron con el UUID canónico. El producto de prueba se creó con el
+`package_id` existente en la tienda (`1`). La configuración temporal usada por
+la prueba (moneda NIO y COD habilitado) se restauró al terminar: USD y COD
+deshabilitado.
 
-La suite del plugin y el workflow de este cambio deben quedar registrados en
-`phase-0c-results.md` al cerrar la revisión. El workflow `CI` ejecuta Ruff,
-Black y las pruebas unitarias para pushes a `main` y pull requests.
+## Inventario: alcance exacto de la validación
 
-## Límite de inventario pendiente
+La actualización de cantidades **funciona al ejecutar la sincronización**:
+lee disponibilidad desde `StockBin`, descuenta reservas y compromisos externos
+conocidos y publica en EverShop solo los campos de inventario. La validación
+live comprobó 10 → 7 unidades por HTTPS usando la tarea de inventario.
 
-La prueba runtime documentada en `phase-0b-results.md` encontró que una
-publicación absoluta de cantidades puede restaurar stock ya vendido, y que la
-cancelación de EverShop puede incrementar cantidad aunque el producto no
-gestione existencias. Por eso el conector no publica disponibilidad de forma
-automática.
+El timer ejecuta la actualización periódicamente (5 minutos por defecto,
+configurable al instalar); no es una actualización instantánea disparada por
+cada venta, recepción, ajuste o reserva. Además, EverShop acepta escrituras
+absolutas de `qty` que pueden competir con su checkout y restaurar unidades
+vendidas; por eso la opción sigue desactivada por defecto. No debe anunciarse
+disponibilidad garantizada en checkout.
 
-La API de reserva transaccional del core (#2435) ya se usa al importar pedidos.
-Una reserva insuficiente revierte en conjunto la orden y el mapeo externo. La
-aprobación O2C conserva la reserva existente; el rechazo o la cancelación de la
-orden la libera por los flujos normales de Cacao. La sincronización de
-disponibilidad permanece desactivada por defecto porque EverShop puede vender
-existencias concurrentemente durante el checkout.
+## Evidencia y comandos
 
-## Operación
+La matriz, resultados completos y límites se registran en
+[`phase-0c-results.md`](phase-0c-results.md). Los casos live están en
+`tests/test_live_evershop.py`; las carreras PostgreSQL están en
+`tests/test_services.py`. Para habilitar los casos live se configuran las
+variables `EVERSHOP_LIVE_URL`, `EVERSHOP_LIVE_EMAIL`, `EVERSHOP_LIVE_PASSWORD`,
+`EVERSHOP_LIVE_CA`, `EVERSHOP_ATTRIBUTE_GROUP_ID` y `EVERSHOP_PACKAGE_ID`; los
+casos que crean checkout y pedidos requieren además `EVERSHOP_LIVE_COMPENSATION=1`.
+La prueba de actualización de inventario requiere
+`EVERSHOP_LIVE_INVENTORY=1`. Nunca se deben guardar credenciales en el
+repositorio.
 
-1. Configurar compañía, usuario técnico, lista de precios, bodega, moneda,
-   grupo de atributos y paquete en la pantalla del conector.
-2. Probar conexión y seleccionar los artículos que se publicarán.
-3. Sincronizar el catálogo y verificar sus mapeos.
-4. Configurar el webhook de pedidos y revisar los borradores importados y su
-   reserva de existencias en Cacao antes de aprobarlos mediante O2C.
-5. Administrar propiedades y variantes desde la pantalla de Catálogo.
+## No-Go pendiente
 
-El conector aún no está certificado para pedidos de clientes. El estado es
-No-Go hasta resolver el checkout real de EverShop, demostrar importación y
-compensación, y completar las pruebas PostgreSQL concurrentes y de recuperación
-descritas en `phase-0c-results.md`.
+No se considera listo para clientes que dependan de automatización desatendida:
+
+1. El timer procesa únicamente la disponibilidad. Los trabajos de sincronización
+   y las compensaciones de pedidos todavía requieren procesamiento desde la
+   pantalla administrativa.
+2. Una cancelación externa posterior a la importación requiere revisión manual
+   para preservar el flujo O2C y sus reservas.
+3. No hay una confirmación live de reembolso de un pago capturado; los métodos
+   offline o estados ambiguos requieren revisión manual.
+4. No se notifica automáticamente al comprador cuando Cacao rechaza un pedido.
+5. No existe reconciliación automática de la disponibilidad remota tras una
+   compensación.
+6. La sincronización de disponibilidad es periódica, no por evento, y el PATCH
+   absoluto remoto mantiene una carrera con los checkouts concurrentes.
+
+Estos límites y la decisión de mantener la publicación de disponibilidad
+desactivada están detallados en `phase-0c-results.md` y en la sección 9 del
+manual.

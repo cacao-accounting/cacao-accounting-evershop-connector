@@ -44,9 +44,12 @@ publicación de disponibilidad está deshabilitada por defecto. Consulte
 
 Con la sincronización de inventario desactivada, los productos físicos se
 publican sin gestión de existencias en EverShop para que no queden agotados por
-una cantidad cero enviada por el conector. Esta opción no evita la sobreventa;
-mantenga la publicación de disponibilidad desactivada hasta validar el flujo de
-checkout concurrente de su tienda.
+una cantidad cero enviada por el conector. Al habilitarla, la disponibilidad se
+puede actualizar bajo demanda con el botón **Sincronizar** o periódicamente con
+el timer opcional de systemd. Ninguna de estas modalidades hace atómica la
+escritura absoluta de stock frente al checkout concurrente de EverShop; mantenga
+la opción deshabilitada si no acepta ese riesgo. La configuración e instalación
+del timer está en `deploy/systemd/README.md`.
 
 ## Documentación
 

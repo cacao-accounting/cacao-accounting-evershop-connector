@@ -18,6 +18,7 @@ import ipaddress
 import json
 import re
 import socket
+import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -34,6 +35,21 @@ WEBHOOK_TOLERANCE_SECONDS = 300
 _PRIVATE_HOSTNAMES = {"localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback"}
 _PRIVATE_SUFFIXES = (".localhost", ".local", ".internal", ".home", ".lan")
 _SIGNATURE_PATTERN = re.compile(r"^t=(\d+),v1=([0-9a-fA-F]{64})$")
+
+
+def normalize_evershop_uuid(value: str) -> str:
+    """Return UUIDs in canonical form while preserving non-UUID identifiers.
+
+    Some EverShop responses expose UUID columns without hyphens, while routes
+    validate their path parameter as a canonical UUID. PostgreSQL itself
+    accepts both representations; normalizing at the API boundary makes reads
+    and writes consistent without changing opaque numeric/string IDs.
+    """
+    raw = str(value or "").strip()
+    try:
+        return str(uuid.UUID(raw))
+    except (AttributeError, TypeError, ValueError):
+        return raw
 
 
 class EverShopError(RuntimeError):
@@ -361,7 +377,8 @@ class EverShopClient:
         """Busca un producto remoto por SKU exacto mediante GraphQL."""
         data = self.graphql(
             'query($sku:String!){products(filters:[{key:"sku",operation:in,value:$sku}])'
-            "{items{productId uuid sku name urlKey status price{regular{value}} inventory{qty}}}}",
+            "{items{productId uuid sku name urlKey status price{regular{value}} "
+            "inventory{qty isInStock stockAvailability manageStock}}}}",
             {"sku": sku},
         )
         items = (data.get("products") or {}).get("items") or []
@@ -396,12 +413,15 @@ class EverShopClient:
         Por eso, si no hay resultado, se recorre la colección administrativa por
         páginas y se busca el UUID. La colección sí respeta el token de admin.
         """
+        order_uuid = normalize_evershop_uuid(order_uuid)
         data = self.graphql(
             "query($uuid:String!){order(uuid:$uuid){" + self._ORDER_FIELDS + "}}",
             {"uuid": order_uuid},
         )
         order = data.get("order")
         if isinstance(order, dict):
+            if order.get("uuid"):
+                order["uuid"] = normalize_evershop_uuid(str(order["uuid"]))
             return order
         for page in range(1, 21):
             listing = self.graphql(
@@ -412,7 +432,9 @@ class EverShopClient:
             )
             items = (listing.get("orders") or {}).get("items") or []
             for item in items:
-                if str(item.get("uuid") or "") == order_uuid:
+                remote_uuid = normalize_evershop_uuid(str(item.get("uuid") or ""))
+                if remote_uuid == order_uuid:
+                    item["uuid"] = remote_uuid
                     return item
             if len(items) < 20:
                 break
@@ -427,12 +449,15 @@ class EverShopClient:
             {"page": max(1, int(page))},
         )
         items = (data.get("orders") or {}).get("items") or []
+        for item in items:
+            if item.get("uuid"):
+                item["uuid"] = normalize_evershop_uuid(str(item["uuid"]))
         return items[: max(1, int(limit))]
 
     def cancel_order(self, order_uuid: str, reason: str) -> dict[str, Any]:
         """Cancela un pedido mediante el endpoint administrativo de EverShop."""
-        return self.request("POST", f"/orders/{order_uuid}/cancel", {"reason": reason})
+        return self.request("POST", f"/orders/{normalize_evershop_uuid(order_uuid)}/cancel", {"reason": reason})
 
     def refund_order(self, order_uuid: str, amount: str) -> dict[str, Any]:
         """Solicita un reembolso administrativo por el importe indicado."""
-        return self.request("POST", f"/orders/{order_uuid}/refunds", {"amount": amount})
+        return self.request("POST", f"/orders/{normalize_evershop_uuid(order_uuid)}/refunds", {"amount": amount})

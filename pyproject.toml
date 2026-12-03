@@ -13,6 +13,9 @@ dependencies = [
   "cryptography==50.0.0",
 ]
 
+[project.scripts]
+cacao-evershop-sync-inventory = "cacao_accounting_modulo_evershop.worker:main"
+
 [tool.setuptools]
 packages = ["cacao_accounting_modulo_evershop"]
 

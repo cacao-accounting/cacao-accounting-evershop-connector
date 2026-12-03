@@ -7,11 +7,13 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+import os
 from typing import Any
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import create_engine, select
+from sqlalchemy.engine import make_url
 from sqlalchemy.pool import StaticPool
 
 from cacao_accounting import create_app
@@ -40,6 +42,8 @@ import cacao_accounting_modulo_evershop  # noqa: F401  (registra el plugin y sus
 @pytest.fixture(autouse=True)
 def _resolver_publico(monkeypatch: pytest.MonkeyPatch) -> None:
     """Evita DNS real en pruebas de URL y validaciones de conexión."""
+    if os.environ.get("EVERSHOP_LIVE_URL"):
+        return
     monkeypatch.setattr(
         "cacao_accounting_modulo_evershop.client._default_resolver",
         lambda host: ["93.184.216.34"],
@@ -48,27 +52,47 @@ def _resolver_publico(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture()
 def app() -> Any:
-    """App SQLite en memoria con datos mínimos de ventas y administración."""
-    application = create_app(
-        {
-            "SQLALCHEMY_DATABASE_URI": "sqlite://",
-            "SQLALCHEMY_ENGINE_OPTIONS": {
-                "poolclass": StaticPool,
-                "connect_args": {"check_same_thread": False},
-            },
-            "SQLALCHEMY_TRACK_MODIFICATIONS": False,
-            "WTF_CSRF_ENABLED": False,
-            "SESSION_COOKIE_SECURE": False,
-            "TESTING": True,
-            "SECRET_KEY": "test-evershop-secret-key",
+    """App aislada con SQLite por defecto o PostgreSQL desechable para validar carreras."""
+    database_url = os.environ.get("EVERSHOP_TEST_DATABASE_URL", "sqlite://")
+    postgres_engine = None
+    schema_name = None
+    if not database_url.startswith("sqlite"):
+        base_url = make_url(database_url)
+        postgres_engine = create_engine(base_url)
+        schema_name = f"evershop_test_{uuid4().hex}"
+        with postgres_engine.begin() as connection:
+            connection.exec_driver_sql(f'CREATE SCHEMA "{schema_name}"')
+        query = dict(base_url.query)
+        query["options"] = f"-csearch_path={schema_name},public"
+        database_url = base_url.set(query=query).render_as_string(hide_password=False)
+    app_config = {
+        "SQLALCHEMY_DATABASE_URI": database_url,
+        "SQLALCHEMY_TRACK_MODIFICATIONS": False,
+        "WTF_CSRF_ENABLED": False,
+        "SESSION_COOKIE_SECURE": False,
+        "TESTING": True,
+        "SECRET_KEY": "test-evershop-secret-key",
+    }
+    if database_url.startswith("sqlite"):
+        app_config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+            "poolclass": StaticPool,
+            "connect_args": {"check_same_thread": False},
         }
-    )
-    with application.app_context():
-        database.create_all()
-        _seed(application)
-    yield application
-    with application.app_context():
-        database.session.remove()
+    application = create_app(app_config)
+    try:
+        with application.app_context():
+            database.create_all()
+            _seed(application)
+        yield application
+    finally:
+        with application.app_context():
+            database.session.remove()
+            if postgres_engine is not None:
+                database.engine.dispose()
+        if postgres_engine is not None and schema_name is not None:
+            with postgres_engine.begin() as connection:
+                connection.exec_driver_sql(f'DROP SCHEMA "{schema_name}" CASCADE')
+            postgres_engine.dispose()
 
 
 def _seed(application: Any) -> None:

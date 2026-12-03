@@ -14,6 +14,7 @@ import pytest
 from cacao_accounting_modulo_evershop.client import (
     EverShopClient,
     EverShopError,
+    normalize_evershop_uuid,
     validate_store_url,
     verify_webhook_signature,
 )
@@ -163,3 +164,23 @@ def test_consultas_de_producto_atributo_y_pedidos() -> None:
     assert client.find_product_by_sku("ART01")["uuid"] == "p-1"
     assert client.find_attribute_by_code("color")["uuid"] == "a-1"
     assert client.list_orders()[0]["uuid"] == "o-1"
+
+
+def test_normaliza_uuid_compacto_en_rutas_de_pedidos() -> None:
+    """Las rutas de EverShop reciben UUID canónico aunque el webhook sea compacto."""
+    opener = FakeOpener([b'{"data":{}}'])
+    client = EverShopClient(
+        "https://shop.example.test",
+        "admin@example.test",
+        "secret",
+        access_token="token",
+        opener=opener,
+        resolver=lambda _: ["93.184.216.34"],
+    )
+    compact = "0123456789abcdef0123456789abcdef"
+    canonical = "01234567-89ab-cdef-0123-456789abcdef"
+
+    assert normalize_evershop_uuid(compact) == canonical
+    assert normalize_evershop_uuid("order-1") == "order-1"
+    client.cancel_order(compact, "test")
+    assert opener.requests[0].full_url.endswith(f"/api/orders/{canonical}/cancel")

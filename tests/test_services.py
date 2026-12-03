@@ -8,7 +8,10 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-from datetime import UTC, datetime
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -17,6 +20,8 @@ from sqlalchemy import select
 from cacao_accounting.database import Party, PriceList, SalesOrder, database
 from cacao_accounting.database import StockBin
 from cacao_accounting.ecommerce_catalog import save_catalog_group, save_item_properties
+from cacao_accounting.inventario.service import InsufficientStockError
+from cacao_accounting.ventas.services import create_sales_order_from_lines
 from cacao_accounting_modulo_evershop import services
 from cacao_accounting_modulo_evershop.crypto import decrypt_secret
 from cacao_accounting_modulo_evershop.models import (
@@ -220,6 +225,35 @@ def test_publica_producto_simple_de_forma_idempotente(app, monkeypatch) -> None:
         assert fake.products["ART01"]["stock_availability"] is True
 
 
+def test_sync_inventory_publica_solo_disponibilidad_actual(app, monkeypatch) -> None:
+    """La tarea de inventario modifica cantidad sin volver a publicar el catálogo."""
+    connection = _connection(app, inventory_sync_enabled=True)
+    fake = FakeEverShop()
+    monkeypatch.setattr(services, "connection_client", lambda _connection: fake)
+    with app.app_context():
+        connection = database.session.get(type(connection), connection.id)
+        select_items(connection, ["ART01"])
+        assert services.sync_catalog(connection)["items"] == 1
+        product = fake.products["ART01"]
+        assert product["qty"] == 10
+        assert product["manage_stock"] is True
+
+        stock = database.session.execute(
+            select(StockBin).filter_by(company="cacao", item_code="ART01", warehouse="BOD01")
+        ).scalar_one()
+        stock.reserved_qty = Decimal("3")
+        database.session.commit()
+        previous_payload = dict(product)
+
+        result = services.sync_inventory(connection, client=fake)
+
+        assert result == {"items": 1, "errors": []}
+        assert product["qty"] == 7
+        assert product["name"] == previous_payload["name"]
+        assert product["price"] == previous_payload["price"]
+        assert fake.calls[-1] == ("PATCH", f"/products/{product['uuid']}")
+
+
 def test_publica_grupo_de_variantes_con_opciones_unicas(app, monkeypatch) -> None:
     """Un grupo crea atributos, opciones y variantes una sola vez."""
     connection = _connection(app)
@@ -293,6 +327,189 @@ def test_rechaza_importacion_si_no_alcanza_el_stock_y_encola_compensacion(app) -
         result = services.process_pending_compensations(connection, client=fake)
         assert result["completed"] == 1
         assert incident.status == "completed"
+
+
+@pytest.mark.skipif(
+    not os.environ.get("EVERSHOP_TEST_DATABASE_URL"),
+    reason="Requiere una base PostgreSQL desechable indicada en EVERSHOP_TEST_DATABASE_URL",
+)
+def test_postgres_dos_pedidos_por_ultima_unidad_solo_reserva_uno(app, monkeypatch) -> None:
+    """La reserva transaccional del Core serializa dos importaciones concurrentes."""
+    connection = _connection(app)
+    connection_id = connection.id
+    _map_item(app, connection, "ART01")
+    with app.app_context():
+        stock = database.session.execute(
+            select(StockBin).filter_by(company="cacao", item_code="ART01", warehouse="BOD01")
+        ).scalar_one()
+        stock.actual_qty = Decimal("1")
+        stock.reserved_qty = Decimal("0")
+        database.session.commit()
+
+    original_create = services.create_sales_order_from_lines
+    release_together = threading.Barrier(2)
+
+    def concurrent_create(**kwargs):
+        release_together.wait(timeout=10)
+        return original_create(**kwargs)
+
+    monkeypatch.setattr(services, "create_sales_order_from_lines", concurrent_create)
+
+    def import_one(index: int) -> str:
+        order_id = f"postgres-concurrent-{index}"
+        payload = _order_payload(uuid=order_id, orderId=str(index), orderNumber=f"PG-{index}")
+        payload["subTotal"] = {"value": 100}
+        payload["subTotalWithDiscount"] = {"value": 100}
+        payload["grandTotal"] = {"value": 100}
+        payload["items"][0]["qty"] = 1
+        payload["items"][0]["lineTotal"] = {"value": 100}
+        payload["items"][0]["lineTotalInclTax"] = {"value": 100}
+        with app.app_context():
+            try:
+                scoped_connection = database.session.get(type(connection), connection_id)
+                result = import_order(scoped_connection, order_id, client=FakeOrderClient(payload))
+                return result.sync_status
+            finally:
+                database.session.remove()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(import_one, (1, 2)))
+
+    assert sorted(results) == ["imported", "rejected_stock"]
+    with app.app_context():
+        assert len(list(database.session.execute(select(SalesOrder)).scalars())) == 1
+        stock = database.session.execute(
+            select(StockBin).filter_by(company="cacao", item_code="ART01", warehouse="BOD01")
+        ).scalar_one()
+        assert stock.actual_qty == Decimal("1")
+        assert stock.reserved_qty == Decimal("1")
+        assert len(list(database.session.execute(select(EcommerceOrderCompensation)).scalars())) == 1
+
+
+@pytest.mark.skipif(
+    not os.environ.get("EVERSHOP_TEST_DATABASE_URL"),
+    reason="Requiere una base PostgreSQL desechable indicada en EVERSHOP_TEST_DATABASE_URL",
+)
+def test_postgres_venta_pos_y_evershop_compiten_por_ultima_unidad(app, monkeypatch) -> None:
+    """POS y EverShop comparten la reserva atómica del Core en una carrera real."""
+    connection = _connection(app)
+    connection_id = connection.id
+    _map_item(app, connection, "ART01")
+    with app.app_context():
+        customer = database.session.execute(select(Party).filter_by(code="CLI001")).scalar_one()
+        customer_id = customer.id
+        stock = database.session.execute(
+            select(StockBin).filter_by(company="cacao", item_code="ART01", warehouse="BOD01")
+        ).scalar_one()
+        stock.actual_qty = Decimal("1")
+        stock.reserved_qty = Decimal("0")
+        database.session.commit()
+
+    release_together = threading.Barrier(2)
+    connector_create = services.create_sales_order_from_lines
+
+    def synchronize_connector_create(**kwargs):
+        release_together.wait(timeout=10)
+        return connector_create(**kwargs)
+
+    monkeypatch.setattr(services, "create_sales_order_from_lines", synchronize_connector_create)
+
+    def import_evershop() -> str:
+        payload = _order_payload(uuid="postgres-pos-race-evershop", orderId="EVS-POS", orderNumber="RACE-EVS")
+        payload["subTotal"] = {"value": 100}
+        payload["subTotalWithDiscount"] = {"value": 100}
+        payload["grandTotal"] = {"value": 100}
+        payload["items"][0]["qty"] = 1
+        payload["items"][0]["lineTotal"] = {"value": 100}
+        payload["items"][0]["lineTotalInclTax"] = {"value": 100}
+        with app.app_context():
+            try:
+                scoped_connection = database.session.get(type(connection), connection_id)
+                result = import_order(
+                    scoped_connection,
+                    "postgres-pos-race-evershop",
+                    client=FakeOrderClient(payload),
+                )
+                return f"evershop:{result.sync_status}"
+            finally:
+                database.session.remove()
+
+    def sell_from_pos() -> str:
+        with app.app_context():
+            try:
+                release_together.wait(timeout=10)
+                create_sales_order_from_lines(
+                    company="cacao",
+                    customer_id=customer_id,
+                    posting_date=date(2026, 5, 15),
+                    transaction_currency="NIO",
+                    lines=[
+                        {
+                            "item_code": "ART01",
+                            "qty": 1,
+                            "rate": "100",
+                            "uom": "UND",
+                            "warehouse": "BOD01",
+                        }
+                    ],
+                    reserve_stock=True,
+                )
+                database.session.commit()
+                return "pos:imported"
+            except InsufficientStockError:
+                database.session.rollback()
+                return "pos:rejected_stock"
+            finally:
+                database.session.remove()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda operation: operation(), (import_evershop, sell_from_pos)))
+
+    assert sorted(results) == ["evershop:imported", "pos:rejected_stock"] or sorted(results) == [
+        "evershop:rejected_stock",
+        "pos:imported",
+    ]
+    with app.app_context():
+        orders = list(database.session.execute(select(SalesOrder)).scalars())
+        assert len(orders) == 1
+        stock = database.session.execute(
+            select(StockBin).filter_by(company="cacao", item_code="ART01", warehouse="BOD01")
+        ).scalar_one()
+        assert stock.actual_qty == Decimal("1")
+        assert stock.reserved_qty == Decimal("1")
+
+
+def test_compensacion_no_reintenta_pedido_ya_entregado(app) -> None:
+    """Una orden que EverShop marca entregada requiere revisión manual."""
+    connection = _connection(app)
+    with app.app_context():
+        connection = database.session.get(type(connection), connection.id)
+        incident = EcommerceOrderCompensation(
+            connection_id=connection.id,
+            external_order_id="delivered-order",
+            payment_method="cod",
+            payment_status="cod_pending",
+            status="pending",
+            available_at=datetime.now(tz=UTC),
+        )
+        database.session.add(incident)
+        database.session.commit()
+
+        class DeliveredOrder:
+            def get_order(self, _order_id):
+                return {
+                    "status": {"code": "processing"},
+                    "shipmentStatus": {"code": "delivered"},
+                    "paymentStatus": {"code": "cod_pending"},
+                    "paymentMethod": "cod",
+                }
+
+            def cancel_order(self, *_args):
+                raise AssertionError("EverShop no permite cancelar una orden entregada")
+
+        result = services.process_pending_compensations(connection, client=DeliveredOrder())
+        assert result["manual_review"] == 1
+        assert incident.status == "manual_review"
 
 
 def test_compensacion_no_reintenta_reembolso_ambiguo(app) -> None:

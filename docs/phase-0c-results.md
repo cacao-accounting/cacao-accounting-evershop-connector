@@ -1,6 +1,6 @@
 # Fase 0C — resultados y límites operativos
 
-**Fecha:** 2026-12-02  
+**Fecha:** 2026-12-03
 **EverShop objetivo:** v2.4.0, commit `2112081`  
 **Estado:** implementación parcial verificada; **no habilitar aún como flujo contable desatendido**.
 
@@ -40,48 +40,67 @@ se rechaza con error controlado.
   se reintenta automáticamente.
 - Unit tests de webhook firmado: deduplicación, saneamiento de PII, payload
   escalar inválido y reconciliación de eventos fuera de orden.
-- Prueba live disponible para HTTPS, autenticación, publicación de catálogo y
-  consulta GraphQL de SKU único contra el servicio local EverShop v2.4.0.
-- En el host de producción se repitió la publicación por `https://kityshop.online`
-  y pasó. El checkout real no pasó: EverShop devuelve `cartId` sin guiones,
-  pero luego valida el UUID con formato canónico; al normalizarlo para continuar,
-  el checkout falla con `Field resolvers returned different value -
-  payment_method, cod, null`. Es una incompatibilidad reproducible del runtime
-  EverShop instalado; no se parcheó ni se mantiene un fork.
-- CI del repositorio: Ruff, Black y suite pytest. El resultado del último
-  workflow publicado antes de estos cambios fue verde; el commit de esta
-  estabilización requiere su propio workflow después de publicarse.
-- Verificación local de esta revisión: `58 passed, 1 skipped` en pytest,
-  Ruff y Black sin errores. El caso omitido es la prueba live parametrizada,
-  porque requiere una orden externa identificada; el checkout de prueba se
-  ejecutó aparte y quedó fallido por el contrato descrito arriba.
+- Prueba live por HTTPS contra `https://kityshop.online`: conexión autenticada,
+  publicación y lectura del producto, checkout de un artículo físico con COD,
+  rechazo simulado por `InsufficientStockError` y cancelación del pedido
+  confirmada en EverShop. **Pasó.** La configuración temporal de moneda NIO y
+  COD se restauró a USD y COD deshabilitado. El UUID compacto de EverShop se
+  normalizó a formato canónico antes de leer o cancelar la orden.
+- Prueba live de disponibilidad: se publicó un SKU con 10 unidades disponibles
+  en Cacao; después de reservar 3 en `StockBin`, la tarea `sync_inventory`
+  actualizó únicamente la disponibilidad de EverShop a 7 unidades y el producto
+  siguió disponible. **Pasó.** El SKU de prueba se despublicó al terminar.
+- La UI ofrece el botón **Sincronizar** para sincronizar el catálogo bajo demanda.
+  La prueba de ruta comprobó que, con disponibilidad habilitada, el botón
+  publicó las 7 unidades vigentes. El comando `cacao-evershop-sync-inventory`
+  y las unidades de systemd ejecutan una sincronización periódica independiente
+  del catálogo; el timer usa 5 minutos por defecto y admite configuración en
+  minutos al instalarlo.
+- Dos pruebas de carrera sobre PostgreSQL real y bases de prueba desechables:
+  (1) dos pedidos EverShop compiten por una unidad y solo uno reserva; (2) una
+  operación del Core/POS compite con EverShop y solo una reserva. **2 pasaron**
+  contra PostgreSQL real. La suite completa del plugin contra PostgreSQL pasó
+  (`62 passed, 2 skipped`) antes de añadir `sync_inventory` y el comando del
+  timer; tras esos cambios, las dos carreras y `sync_inventory` se volvieron a
+  ejecutar contra PostgreSQL: **3 pasaron**.
+- Suite local SQLite actual: `61 passed, 5 skipped`. Ruff y Black sin errores.
+- Prueba live de checkout y compensación COD: `1 passed`; la configuración
+  temporal de EverShop se restauró a USD y COD deshabilitado.
+- Prueba live de actualización de inventario: `1 passed` contra
+  `https://kityshop.online`.
+- `systemd-analyze verify` validó el archivo timer y `bash -n` validó el
+  instalador. El timer aún no se ha instalado en el host; después de publicar el
+  paquete se validará su ejecución oneshot con systemd.
+- El último workflow CI publicado corresponde al commit `7a14e65`; fue verde.
+  Los cambios locales aún requieren commit, push y su propio workflow.
 
-La importación y compensación de una orden **no se declara verificada en vivo**:
-el checkout actual no permite crear el pedido de prueba. La prueba de catálogo
-no sustituye esa evidencia. La certificación queda en No-Go hasta corregir el
-contrato de checkout de EverShop y repetir checkout, importación y compensación.
+La importación y compensación COD **sí tienen evidencia live**. El flujo de
+reembolso de un pago capturado aún no tiene confirmación live y conserva revisión
+manual ante una respuesta ambigua.
 
 ## No-go pendientes para operación de clientes
 
-1. La cola se procesa actualmente desde la acción administrativa «Procesar
-   pendientes»; no hay un worker/scheduler del plugin que garantice ejecución
-   automática y recuperación sin intervención.
+1. El timer periódico de inventario no procesa trabajos generales ni
+   compensaciones de pedidos. Esas colas todavía requieren procesamiento desde
+   la pantalla administrativa.
 2. El Core no expone una operación pública para cancelar una orden de venta en
    borrador que reservó stock. Por eso, cancelaciones externas posteriores a la
    importación requieren revisión y flujo manual en Cacao para no liberar stock
    ni alterar contabilidad mediante acceso privado a tablas.
-3. Falta la prueba concurrente del conector sobre PostgreSQL real y el escenario
-   POS vs EverShop de la matriz aprobada. La suite estándar usa SQLite en
-   memoria; no constituye esa certificación.
-4. No hay prueba live documentada de rechazo por stock, cancelación, reembolso,
-   webhook de esos cambios ni recuperación tras reinicio.
+3. La carrera PostgreSQL entre EverShop y Core/POS ya pasó. Falta probar un PATCH
+   de disponibilidad concurrente con checkout; la fase 0B mostró que una
+   escritura absoluta puede restaurar una unidad vendida.
+4. El checkout físico COD, el rechazo por stock y la cancelación live ya pasaron.
+   Falta un reembolso live de pago capturado, recuperación tras reinicio y una
+   prueba live de webhook de cambio de estado.
 5. La actualización de cantidades en EverShop permanece desactivada por
    defecto. La fase 0B observó que las escrituras absolutas pueden restaurar
    unidades vendidas y que la cancelación remota puede incrementar cantidad con
    `manage_stock=false`.
 6. El trabajo de compensación depende de la interacción manual de un operador.
-   La disponibilidad no debe anunciarse como garantizada en checkout: EverShop
-   todavía puede aceptar un pedido que Cacao rechace posteriormente.
+   La sincronización de disponibilidad es periódica y no garantiza stock en
+   checkout: EverShop todavía puede aceptar un pedido que Cacao rechace
+   posteriormente.
 
 Estos límites no introducen cambios al Core ni migraciones productivas. El
 incidente utiliza una tabla nueva propiedad del plugin, creada junto con sus

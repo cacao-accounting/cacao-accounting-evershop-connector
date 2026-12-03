@@ -371,8 +371,9 @@ No se publica un grupo parcialmente vendible.
 ### 9.1 Estado actual
 
 La publicación de disponibilidad está **deshabilitada por defecto**. El campo
-**Publicar disponibilidad** no debe activarse hasta completar la prueba de
-concurrencia de `docs/phase-0b-runtime-poc.md`.
+**Publicar disponibilidad** debe activarse solo si el negocio acepta que la
+cantidad remota es informativa y EverShop puede tener sobreventa bajo ciertas
+carreras de checkout y actualización.
 
 EverShop v2.4.0:
 
@@ -404,15 +405,35 @@ concurrentes durante el checkout.
 Aun así, esto **no elimina la carrera del checkout de EverShop**. Es una
 mitigación, no una garantía.
 
-### 9.3 Requisito para habilitar
+### 9.3 Ejecución manual o periódica
+
+Con **Publicar disponibilidad** habilitado:
+
+- El botón **Sincronizar** de **EverShop → Catálogo** actualiza el catálogo y la
+  disponibilidad vigente.
+- El comando `cacao-evershop-sync-inventory` actualiza únicamente cantidades,
+  sin volver a publicar precios, atributos o contenido comercial.
+- En el servidor Cacao Cloud se puede instalar el timer de systemd descrito en
+  `deploy/systemd/README.md`. Por defecto corre cada 5 minutos; el instalador
+  permite configurar el intervalo en minutos.
+- El timer consulta las conexiones activas que habilitaron la publicación. No
+  procesa conexiones inactivas ni conexiones con la opción deshabilitada.
+- La actualización es periódica; su retraso puede llegar al intervalo
+  configurado más el tiempo que tome procesar los SKU.
+
+El timer y el botón **Sincronizar** conservan la limitación de escritura
+absoluta de EverShop. La actualización periódica no es una garantía contra
+sobreventa ni contra la carrera con un checkout concurrente.
+
+### 9.4 Requisito para habilitar
 
 Antes de habilitar en producción:
 
-1. Ejecutar la prueba concurrente de dos checkouts por la última unidad.
-2. Ejecutar checkout concurrente contra un PATCH externo de stock.
-3. Ejecutar cancelación concurrente contra actualización externa.
-4. Documentar resultados reproducibles.
-5. Aprobar una decisión de negocio/técnica.
+1. Evaluar los resultados del POC concurrente de `docs/phase-0b-results.md`.
+2. Aceptar expresamente el riesgo del PATCH absoluto concurrente con checkout.
+3. Confirmar que Cacao rechazará y compensará pedidos sin existencias.
+4. Mantener el procesamiento de pedidos y las incidencias bajo revisión
+   operativa.
 
 Si no hay garantía, mantenga la publicación deshabilitada.
 
@@ -687,12 +708,14 @@ Para rotar:
   externos.
 - Las propiedades y grupos se administran desde **EverShop → Catálogo** con
   permisos administrativos de la compañía.
-- La programación automática de reintentos y reconciliación requiere un proceso
-  externo o una integración futura con el planificador de Cacao.
-- La prueba de concurrencia de inventario ya se ejecutó y confirmó riesgos
-  bloqueantes; consulte `docs/phase-0b-results.md`.
-- El flujo Cacao↔EverShop se validó por HTTPS con una CA local del POC. Falta
-  repetirlo con una CA pública y la URL definitiva de producción.
+- El timer opcional de systemd actualiza disponibilidad cada N minutos; no
+  ejecuta instantáneamente después de cada movimiento. Consulte
+  `deploy/systemd/README.md`.
+- Las carreras reales de checkout/PATCH siguen siendo un riesgo bloqueante para
+  garantizar cantidades exactas; consulte `docs/phase-0b-results.md`.
+- Se validaron catálogo, checkout COD, rechazo por falta de stock, cancelación
+  y actualización de 10 a 7 unidades por HTTPS contra `https://kityshop.online`.
+  La sincronización automática live depende de instalar y habilitar el timer.
 
 ---
 

@@ -1,0 +1,12 @@
+[Unit]
+Description=Periodic Cacao to EverShop inventory synchronization
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+AccuracySec=30s
+Unit=cacao-evershop-inventory-sync.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,21 @@
+[Unit]
+Description=Synchronize Cacao inventory to EverShop
+Requires=cacao-accounting-cloud.service
+After=network-online.target cacao-accounting-postgres.service cacao-accounting-cloud.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=cacaoapp
+Group=cacaoapp
+WorkingDirectory=/var/lib/cacao-app
+EnvironmentFile=/etc/cacao-accounting-cloud.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/cacao-cloud-venv/bin/cacao-evershop-sync-inventory
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/cacao-app /tmp
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+TimeoutStartSec=300

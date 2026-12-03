@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from cacao_accounting.database import Party, PriceList, database
+from cacao_accounting.database import Party, PriceList, StockBin, database
 from sqlalchemy import select
 
 from cacao_accounting_modulo_evershop.services import save_connection
@@ -187,22 +187,31 @@ def test_catalogo_selecciona_y_sincroniza(app, admin_client, monkeypatch) -> Non
     with app.app_context():
         from cacao_accounting_modulo_evershop.services import save_connection
 
-        connection = save_connection(**{**data, "attribute_group_id": 1, "package_id": 2})
+        connection = save_connection(**{**data, "attribute_group_id": 1, "package_id": 2, "inventory_sync_enabled": True})
         connection_id = connection.id
     selected = admin_client.post(
         f"/integrations/evershop/connections/{connection_id}/catalog",
         data={"action": "select", "item_codes": ["ART01"]},
     )
     assert selected.status_code == 302
+    with app.app_context():
+        stock = database.session.execute(
+            select(StockBin).filter_by(company="cacao", item_code="ART01", warehouse="BOD01")
+        ).scalar_one()
+        stock.reserved_qty = 3
+        database.session.commit()
     synced = admin_client.post(
         f"/integrations/evershop/connections/{connection_id}/catalog",
         data={"action": "sync", "item_codes": ["ART01"]},
     )
     assert synced.status_code == 302
     assert fake.products["ART01"]["sku"] == "ART01"
+    assert fake.products["ART01"]["qty"] == 7
+    assert fake.products["ART01"]["manage_stock"] is True
     page = admin_client.get(f"/integrations/evershop/connections/{connection_id}/catalog?search=ART")
     assert page.status_code == 200
     assert "ART01" in page.get_data(as_text=True)
+    assert "Sincronizar" in page.get_data(as_text=True)
 
 
 def test_edita_propiedades_desde_la_interfaz(app, admin_client) -> None:

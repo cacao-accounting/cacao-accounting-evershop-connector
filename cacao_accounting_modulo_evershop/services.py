@@ -47,7 +47,13 @@ from cacao_accounting.runtime_mode import is_desktop_mode
 from cacao_accounting.inventario.service import InsufficientStockError
 from cacao_accounting.ventas.services import create_sales_order_from_lines
 
-from .client import EverShopClient, EverShopError, validate_store_url, verify_webhook_signature
+from .client import (
+    EverShopClient,
+    EverShopError,
+    normalize_evershop_uuid,
+    validate_store_url,
+    verify_webhook_signature,
+)
 from .crypto import decrypt_secret, encrypt_secret
 from .models import (
     EcommerceAttributeMap,
@@ -812,6 +818,65 @@ def sync_catalog(connection: EcommerceConnection, *, group_codes: Sequence[str] 
     return summary
 
 
+def sync_inventory(connection: EcommerceConnection, *, client: EverShopClient | None = None) -> dict[str, Any]:
+    """Publica solo la disponibilidad vigente de los SKU seleccionados.
+
+    La función está separada de la sincronización del catálogo para que un timer
+    pueda actualizar cantidades sin volver a escribir precios, atributos ni
+    contenido comercial. Cada cantidad parte de la disponibilidad oficial del
+    Core y descuenta las reservas y compromisos externos conocidos.
+    """
+    require_cloud()
+    if not connection.is_active:
+        raise ConnectorError(_("La conexión está inactiva."), code="connection_inactive")
+    if not connection.inventory_sync_enabled:
+        raise ConnectorError(
+            _("La publicación de disponibilidad está deshabilitada para esta conexión."),
+            code="inventory_sync_disabled",
+        )
+
+    api = client or connection_client(connection)
+    result: dict[str, Any] = {"items": 0, "errors": []}
+    mappings = _selected_mappings(connection)
+    for mapping in mappings:
+        if not mapping.external_product_id:
+            result["errors"].append(
+                {"item": mapping.item_code, "error": str(_("El artículo aún no está publicado en EverShop."))}
+            )
+            continue
+        try:
+            item = get_catalog_item(connection.company, mapping.item_code, sale_only=True)
+            if item.is_stock_item:
+                availability = get_catalog_availability(
+                    connection.company,
+                    connection.warehouse,
+                    item.code,
+                    uom=item.sale_uom,
+                )
+                external = pending_external_commitments(connection, item.code)
+                qty = _quantity_for_evershop(availability.available_qty - external)
+                stock_payload = {
+                    "manage_stock": True,
+                    "qty": qty,
+                    "stock_availability": qty > 0,
+                }
+            else:
+                stock_payload = {"manage_stock": False, "qty": 0, "stock_availability": True}
+            api.request("PATCH", f"/products/{mapping.external_product_id}", stock_payload)
+            mapping.sync_status = "synced"
+            mapping.last_synced_at = datetime.now(tz=UTC)
+            mapping.last_error = None
+            result["items"] += 1
+        except (ConnectorError, EverShopError, CatalogError, ValueError) as exc:
+            mapping.sync_status = "error"
+            mapping.last_error = str(exc)[:2000]
+            result["errors"].append({"item": mapping.item_code, "error": str(exc)})
+        database.session.commit()
+    connection.last_sync_at = datetime.now(tz=UTC)
+    database.session.commit()
+    return result
+
+
 def unpublish_item(connection: EcommerceConnection, item_code: str) -> None:
     """Despublica un artículo sin eliminar su historial remoto."""
     mapping = database.session.execute(
@@ -1028,7 +1093,7 @@ def import_order(
     require_cloud()
     if not connection.is_active or not connection.import_orders:
         raise ConnectorError(_("La importación de pedidos está deshabilitada."), code="orders_disabled")
-    external_id = str(external_order_id or "").strip()
+    external_id = normalize_evershop_uuid(str(external_order_id or ""))
     if not external_id:
         raise ConnectorError(_("El identificador del pedido externo es obligatorio."), code="order_id_required")
     existing = _find_order_map(connection.id, external_id)
@@ -1469,11 +1534,18 @@ def process_pending_compensations(
             payment_code = str(payment.get("code") or "") if isinstance(payment, Mapping) else str(payment)
             order_status = order.get("status") or {}
             order_code = str(order_status.get("code") or "") if isinstance(order_status, Mapping) else str(order_status)
+            shipment_status = order.get("shipmentStatus") or {}
+            shipment_code = (
+                str(shipment_status.get("code") or "") if isinstance(shipment_status, Mapping) else str(shipment_status)
+            )
             incident.payment_method = str(order.get("paymentMethod") or "")[:100]
             incident.payment_status = payment_code[:100]
 
             if order_code == "canceled" or payment_code == "canceled":
                 incident.status = "completed"
+            elif shipment_code == "delivered":
+                incident.status = "manual_review"
+                incident.last_error = _("EverShop ya marca el pedido como entregado; no se puede cancelarlo automáticamente.")
             elif payment_code in {"pending", "cod_pending", "paypal_authorized", "paypal_failed"}:
                 try:
                     api.cancel_order(incident.external_order_id, "Insufficient stock in Cacao Accounting")
