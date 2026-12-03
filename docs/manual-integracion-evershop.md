@@ -562,6 +562,22 @@ Estados de evento:
 - `failed`;
 - `dead` después de 5 intentos.
 
+### 11.5 Notificaciones de cancelación y reembolso
+
+EverShop v2.4.0 incluye suscriptores nativos para `order_canceled` y
+`order_refunded`; el conector no envía un correo paralelo para evitar duplicados.
+EverShop Core no registra un proveedor SMTP por sí mismo: una extensión de la
+tienda debe registrar `emailService` y configurar `system.notification_emails`
+con un remitente válido. La opción de configuración de cada notificación puede
+deshabilitar su envío.
+
+La cancelación solo notifica pedidos colocados (`placed_at` presente) que tengan
+correo de comprador. Si falta el correo, el pedido no fue colocado o la opción
+está deshabilitada, EverShop no envía mensaje. Si no hay proveedor o el envío
+falla, el suscriptor registra el error en el log y no revierte la cancelación;
+el operador debe revisar el proveedor. La entrega efectiva todavía debe
+validarse en la tienda del cliente.
+
 ---
 
 ## 12. Operación diaria
