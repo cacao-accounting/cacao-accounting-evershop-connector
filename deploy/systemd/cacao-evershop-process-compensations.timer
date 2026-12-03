@@ -2,8 +2,7 @@
 Description=Periodically process recoverable EverShop order compensations
 
 [Timer]
-OnBootSec=2min
-OnUnitActiveSec=5min
+OnActiveSec=2min
 Persistent=true
 AccuracySec=30s
 Unit=cacao-evershop-process-compensations.service

@@ -32,17 +32,15 @@ install -d -m 0755 /etc/systemd/system/cacao-evershop-inventory-sync.timer.d
 install -d -m 0755 /etc/systemd/system/cacao-evershop-process-compensations.timer.d
 cat > /etc/systemd/system/cacao-evershop-inventory-sync.timer.d/interval.conf <<EOF
 [Timer]
-OnUnitActiveSec=
 OnUnitActiveSec=${interval_minutes}min
 EOF
 cat > /etc/systemd/system/cacao-evershop-process-compensations.timer.d/interval.conf <<EOF
 [Timer]
-OnUnitActiveSec=
 OnUnitActiveSec=${interval_minutes}min
 EOF
 
 systemctl daemon-reload
-systemctl enable --now cacao-evershop-inventory-sync.timer
-systemctl enable --now cacao-evershop-process-compensations.timer
+systemctl enable cacao-evershop-inventory-sync.timer cacao-evershop-process-compensations.timer
+systemctl restart cacao-evershop-inventory-sync.timer cacao-evershop-process-compensations.timer
 printf 'Timers EverShop habilitados cada %s minuto(s).\n' "${interval_minutes}"
 systemctl list-timers cacao-evershop-inventory-sync.timer cacao-evershop-process-compensations.timer --no-pager
