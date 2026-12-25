@@ -53,9 +53,7 @@ def _render_evershop_sidebar(*, allowed: bool) -> str:
     evershop = Blueprint("evershop", __name__)
     evershop.add_url_rule("/", endpoint="index", view_func=lambda: "EverShop")
     login = Blueprint("login", __name__)
-    login.add_url_rule(
-        "/logout", endpoint="cerrar_sesion", view_func=lambda: "", methods=["POST"]
-    )
+    login.add_url_rule("/logout", endpoint="cerrar_sesion", view_func=lambda: "", methods=["POST"])
     app.register_blueprint(evershop, url_prefix="/integrations/evershop")
     app.register_blueprint(login)
     app.jinja_env.globals.update(
@@ -69,19 +67,14 @@ def _render_evershop_sidebar(*, allowed: bool) -> str:
         }
     )
     with app.test_request_context("/integrations/evershop/"):
-        return render_template_string(
-            '{% from "macros.html" import barralateral %}{{ barralateral() }}'
-        )
+        return render_template_string('{% from "macros.html" import barralateral %}{{ barralateral() }}')
 
 
 def test_menu_cloud_renderiza_el_icono_evershop_como_markup() -> None:
     """La barra lateral renderiza el icono fijo sin escapar el HTML ni ocultar el nombre."""
     assert isinstance(evershop_icon, Markup)
     body = _render_evershop_sidebar(allowed=True)
-    assert (
-        '<a href="/integrations/evershop/" aria-label="EverShop" class="nav-link">'
-        in body
-    )
+    assert '<a href="/integrations/evershop/" aria-label="EverShop" class="nav-link">' in body
     assert '<i class="bi bi-shop-window"></i>' in body
     assert '&lt;i class="bi bi-shop-window"' not in body
 
