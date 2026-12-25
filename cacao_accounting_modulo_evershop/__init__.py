@@ -69,3 +69,8 @@ def _cloud_only_guard() -> None:
 
     if is_desktop_mode():
         abort(404)
+    if not current_app.config.get("EVERSHOP_SCHEMA_READY"):
+        from .models import ensure_evershop_schema
+
+        ensure_evershop_schema()
+        current_app.config["EVERSHOP_SCHEMA_READY"] = True

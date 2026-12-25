@@ -4,9 +4,9 @@
 """Modelos propiedad del conector EverShop.
 
 Las tablas usan el prefijo ``evershop_`` y viven en el mismo metadata de
-SQLAlchemy del core para que ``create_all()`` las cree al arrancar. El plugin
-solo escribe en estas tablas; nunca escribe directamente en tablas de negocio,
-ledgers o documentos del core.
+SQLAlchemy del core. ``ensure_evershop_schema()`` crea las tablas faltantes del
+plugin al primer acceso Cloud. El plugin solo escribe en estas tablas; nunca
+escribe directamente en tablas de negocio, ledgers o documentos del core.
 
 Todas las credenciales se guardan cifradas. Los campos ``*_encrypted`` nunca
 deben exponerse en respuestas, plantillas o logs.
@@ -14,7 +14,7 @@ deben exponerse en respuestas, plantillas o logs.
 
 from __future__ import annotations
 
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import UniqueConstraint, inspect
 
 from cacao_accounting.database import BaseTabla, database
 
@@ -251,3 +251,25 @@ class EcommerceSyncJob(database.Model, BaseTabla):  # type: ignore[name-defined]
     attempts = database.Column(database.Integer(), default=0, nullable=False)
     available_at = database.Column(database.DateTime(timezone=True), nullable=True)
     last_error = database.Column(database.Text(), nullable=True)
+
+
+EVERSHOP_SCHEMA_TABLES = (
+    EcommerceConnection.__table__,
+    EcommerceProductMap.__table__,
+    EcommerceGroupMap.__table__,
+    EcommerceAttributeMap.__table__,
+    EcommerceOptionMap.__table__,
+    EcommerceOrderMap.__table__,
+    EcommerceOrderCompensation.__table__,
+    EcommerceWebhookEvent.__table__,
+    EcommerceSyncJob.__table__,
+)
+
+
+def ensure_evershop_schema() -> None:
+    """Create missing EverShop-owned tables without changing existing tables."""
+    engine = database.engine
+    inspector = inspect(engine)
+    missing = [table for table in EVERSHOP_SCHEMA_TABLES if not inspector.has_table(table.name)]
+    if missing:
+        database.metadata.create_all(bind=engine, tables=missing, checkfirst=True)
