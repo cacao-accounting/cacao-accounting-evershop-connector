@@ -16,11 +16,14 @@ from typing import Any
 
 from flask import abort, current_app
 from flask_babel import lazy_gettext as _l
+from markupsafe import Markup
 
 from .routes import evershop as blueprint
 
 nombre = _l("EverShop")
-icon = '<i class="bi bi-shop-window"></i>'
+# Markup marca solo este literal fijo y confiable como HTML; el macro de la
+# barra lateral usa autoescape y escaparía una cadena plana.
+icon = Markup('<i class="bi bi-shop-window"></i>')
 url = "evershop.index"
 __all__ = ["blueprint", "nombre", "icon", "url"]
 

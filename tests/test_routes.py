@@ -447,3 +447,16 @@ def test_webhook_inactivo_no_existe(app) -> None:
         connection_id = connection.id
     response = app.test_client().post(f"/integrations/evershop/connections/{connection_id}/webhook", data=b"{}")
     assert response.status_code == 404
+
+
+def test_menu_muestra_icono_evershop_sin_escapar(app) -> None:
+    """El icono del menú se renderiza como elemento <i>, no como HTML literal."""
+    from jinja2 import Environment
+
+    import cacao_accounting_modulo_evershop as modulo
+
+    rendered = Environment(autoescape=True).from_string("{{ modulo.icon }}").render(modulo=modulo)
+    assert rendered == '<i class="bi bi-shop-window"></i>'
+    assert "&lt;i" not in rendered
+    with app.app_context():
+        assert str(modulo.nombre) == "EverShop"
