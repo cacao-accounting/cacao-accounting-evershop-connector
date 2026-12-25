@@ -16,11 +16,12 @@ from typing import Any
 
 from flask import abort, current_app
 from flask_babel import lazy_gettext as _l
+from markupsafe import Markup
 
 from .routes import evershop as blueprint
 
 nombre = _l("EverShop")
-icon = '<i class="bi bi-shop-window"></i>'
+icon = Markup('<i class="bi bi-shop-window"></i>')
 url = "evershop.index"
 __all__ = ["blueprint", "nombre", "icon", "url"]
 

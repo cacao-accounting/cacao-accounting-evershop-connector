@@ -5,9 +5,18 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import SimpleNamespace
+
+import cacao_accounting
+import cacao_accounting_modulo_evershop
 from cacao_accounting.database import Party, PriceList, StockBin, database
+from flask import Blueprint, Flask, render_template_string
+from flask_babel import Babel
+from markupsafe import Markup
 from sqlalchemy import select
 
+from cacao_accounting_modulo_evershop import icon as evershop_icon
 from cacao_accounting_modulo_evershop.services import save_connection
 
 
@@ -34,6 +43,54 @@ def test_pantalla_de_conexion_lista_opciones(app, admin_client) -> None:
     body = response.get_data(as_text=True)
     assert "Lista venta" in body
     assert "BOD01" in body
+
+
+def _render_evershop_sidebar(*, allowed: bool) -> str:
+    """Renderiza el macro real del core con los metadatos del plugin EverShop."""
+    core_templates = Path(cacao_accounting.__file__).parent / "templates"
+    app = Flask("evershop-sidebar-test", template_folder=str(core_templates))
+    Babel(app)
+    evershop = Blueprint("evershop", __name__)
+    evershop.add_url_rule("/", endpoint="index", view_func=lambda: "EverShop")
+    login = Blueprint("login", __name__)
+    login.add_url_rule(
+        "/logout", endpoint="cerrar_sesion", view_func=lambda: "", methods=["POST"]
+    )
+    app.register_blueprint(evershop, url_prefix="/integrations/evershop")
+    app.register_blueprint(login)
+    app.jinja_env.globals.update(
+        {
+            "modulos_extra": [cacao_accounting_modulo_evershop],
+            "validar_modulo_activo": lambda module_name: module_name == "evershop",
+            "tiene_acceso_bi_empresa": lambda _module_name, _user_id: allowed,
+            "usuario": SimpleNamespace(id="test-user"),
+            "_": lambda message, **_kwargs: message,
+            "csrf_token": lambda: "test-csrf-token",
+        }
+    )
+    with app.test_request_context("/integrations/evershop/"):
+        return render_template_string(
+            '{% from "macros.html" import barralateral %}{{ barralateral() }}'
+        )
+
+
+def test_menu_cloud_renderiza_el_icono_evershop_como_markup() -> None:
+    """La barra lateral renderiza el icono fijo sin escapar el HTML ni ocultar el nombre."""
+    assert isinstance(evershop_icon, Markup)
+    body = _render_evershop_sidebar(allowed=True)
+    assert (
+        '<a href="/integrations/evershop/" aria-label="EverShop" class="nav-link">'
+        in body
+    )
+    assert '<i class="bi bi-shop-window"></i>' in body
+    assert '&lt;i class="bi bi-shop-window"' not in body
+
+
+def test_menu_cloud_oculta_evershop_sin_permiso_bi() -> None:
+    """El icono no elude la autorización BI existente de la barra lateral."""
+    body = _render_evershop_sidebar(allowed=False)
+    assert "bi-shop-window" not in body
+    assert 'aria-label="EverShop"' not in body
 
 
 def test_crea_y_muestra_conexion(app, admin_client) -> None:
