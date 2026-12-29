@@ -23,7 +23,7 @@ carrito, checkout y experiencia del comprador.
 ## Requisitos
 
 - Cacao Accounting en modo Cloud.
-- EverShop self-hosted con HTTPS.
+- EverShop self-hosted con HTTPS. Configura la URL final de la tienda. El cliente rechaza redirecciones que cambien el dominio o el puerto indicado en la URL.
 - Python 3.12 o superior.
 - PostgreSQL o SQLite según el entorno de Cacao.
 

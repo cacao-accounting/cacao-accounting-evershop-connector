@@ -184,3 +184,20 @@ def test_normaliza_uuid_compacto_en_rutas_de_pedidos() -> None:
     assert normalize_evershop_uuid("order-1") == "order-1"
     client.cancel_order(compact, "test")
     assert opener.requests[0].full_url.endswith(f"/api/orders/{canonical}/cancel")
+
+
+@pytest.mark.parametrize("target", ["https://other.example/catalog", "https://shop.example:8443/catalog"])
+def test_redirect_preserves_store_origin(target: str) -> None:
+    """Las peticiones autenticadas permanecen en el origen configurado."""
+    from urllib.request import Request
+
+    from cacao_accounting_modulo_evershop.client import _SafeRedirectHandler
+
+    handler = _SafeRedirectHandler(lambda _host: ["93.184.216.34"])
+    req = Request("https://shop.example/api/products", headers={"Authorization": "Bearer test"})
+    with pytest.raises(EverShopError) as exc:
+        handler.redirect_request(req, None, 302, "Found", {}, target)
+    assert exc.value.code == "redirect_not_allowed"
+    assert not exc.value.retryable
+    follow = handler.redirect_request(req, None, 302, "Found", {}, "https://shop.example/catalog")
+    assert follow.full_url == "https://shop.example/catalog"

@@ -39,6 +39,7 @@ def test_desktop_oculta_todas_las_rutas(app, admin_client) -> None:
 def test_pantalla_de_conexion_lista_opciones(app, admin_client) -> None:
     """El formulario carga listas y bodegas dentro de la compañía autorizada."""
     response = admin_client.get("/integrations/evershop/connections/new?company=cacao")
+    assert response.cache_control.no_store
     assert response.status_code == 200
     body = response.get_data(as_text=True)
     assert "Lista venta" in body

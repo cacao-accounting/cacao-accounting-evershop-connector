@@ -138,10 +138,12 @@ class _SafeRedirectHandler(HTTPRedirectHandler):  # type: ignore[misc]
         self.resolver = resolver
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, D102
-        """Solo permite redirecciones HTTPS a destinos públicos."""
-        validate_store_url(newurl, resolver=self.resolver)
-        if code not in {301, 302, 303, 307, 308}:
+        """Conserva el origen HTTPS de la tienda en cada redirección."""
+        source = urlsplit(req.full_url)
+        target = urlsplit(newurl)
+        if (source.scheme, source.netloc.lower()) != (target.scheme, target.netloc.lower()):
             raise EverShopError(_("Redirección HTTP no permitida."), code="redirect_not_allowed", retryable=False)
+        validate_store_url(newurl, resolver=self.resolver)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 

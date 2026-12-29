@@ -33,7 +33,7 @@ from cacao_accounting.ecommerce_catalog import (
     save_catalog_group,
     save_item_properties,
 )
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 from flask_babel import gettext as _
 from flask_login import current_user, login_required
 from sqlalchemy import select
@@ -55,6 +55,13 @@ from .services import (
 )
 
 evershop = Blueprint("evershop", __name__, url_prefix="/integrations/evershop", template_folder="templates")
+
+
+@evershop.after_request
+def _prevent_storage(response: Response) -> Response:
+    """Evita almacenar datos de conexión y pedidos en cachés HTTP."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 def _permissions() -> Permisos:
